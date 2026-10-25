@@ -54,6 +54,52 @@ class BoardTreadmillTest {
     }
 
     @Test
+    fun `the physical START resumes at the workout's speed and incline, not the board's own`() = runTest {
+        val (board, treadmill) = treadmill()
+        treadmill.start(kmh = 3.5f, incline = 1f)
+        board.pressStop()
+        runCurrent()
+        board.clearSent()
+
+        board.pressStart()
+        runCurrent()
+        assertEquals(Phase.RUNNING, treadmill.state.value.phase)
+        assertEquals(3.5f, treadmill.state.value.kmh)
+        assertEquals(listOf(Feature.TARGET_KPH to 3.5f, Feature.TARGET_GRADE to 1f), board.writes)
+    }
+
+    @Test
+    fun `the physical START resumes at the last speed and incline set during the workout`() = runTest {
+        val (board, treadmill) = treadmill()
+        treadmill.start(kmh = 3f, incline = 0f)
+        treadmill.setKmh(4.5f)
+        treadmill.setIncline(2f)
+        board.pressStop()
+        runCurrent()
+
+        board.pressStart()
+        runCurrent()
+        assertEquals(4.5f, treadmill.state.value.kmh)
+        assertEquals(listOf(Feature.TARGET_KPH to 4.5f, Feature.TARGET_GRADE to 2f), board.writes.takeLast(2))
+    }
+
+    @Test
+    fun `a run the app sends itself is not sent twice`() = runTest {
+        val (board, treadmill) = treadmill()
+        treadmill.start(kmh = 3f, incline = 1f)
+        board.pressStop()
+        runCurrent()
+        board.clearSent()
+
+        treadmill.resume(kmh = 3f, incline = 1f)
+        runCurrent()
+        assertEquals(
+            listOf(Feature.WORKOUT_STATE to 3f, Feature.TARGET_KPH to 3f, Feature.TARGET_GRADE to 1f),
+            board.writes,
+        )
+    }
+
+    @Test
     fun `ready to start counts as a pause once the workout began`() = runTest {
         val (board, treadmill) = treadmill()
         board.push(Feature.WORKOUT_STATE, BoardPhase.READY_TO_START.code.toFloat())

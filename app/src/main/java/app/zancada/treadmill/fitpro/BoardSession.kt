@@ -132,6 +132,18 @@ class BoardSession(
             pauses.get() == generation && control(Feature.TARGET_GRADE, clampGrade(grade))
     }
 
+    /**
+     * Puts the speed and grade back after the physical START resumed the belt at the board's own
+     * 2 km/h. Like [run], it stops sending once the belt is paused.
+     */
+    suspend fun restore(kph: Float, grade: Float): Boolean {
+        if (!usable()) return false
+        val generation = pauses.get()
+        fun stillRunning() = pauses.get() == generation && state.value.phase == BoardPhase.RUNNING
+        return stillRunning() && control(Feature.TARGET_KPH, clampKph(kph)) &&
+            stillRunning() && control(Feature.TARGET_GRADE, clampGrade(grade))
+    }
+
     suspend fun setSpeed(kph: Float): Boolean = usable() && control(Feature.TARGET_KPH, clampKph(kph))
 
     suspend fun setGrade(grade: Float): Boolean = usable() && control(Feature.TARGET_GRADE, clampGrade(grade))

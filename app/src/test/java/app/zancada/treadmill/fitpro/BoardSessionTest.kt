@@ -167,6 +167,29 @@ class BoardSessionTest {
     }
 
     @Test
+    fun `restore puts the speed and grade back on a running belt`() = runTest {
+        val (board, session) = running()
+        board.pressStop()
+        board.pressStart()
+        runCurrent()
+        board.clearSent()
+
+        assertTrue(session.restore(kph = 3.5f, grade = 1f))
+        assertEquals(listOf(Feature.TARGET_KPH to 3.5f, Feature.TARGET_GRADE to 1f), board.writes)
+    }
+
+    @Test
+    fun `restore sends nothing to a paused belt`() = runTest {
+        val (board, session) = running()
+        board.pressStop()
+        runCurrent()
+        board.clearSent()
+
+        assertFalse(session.restore(kph = 3.5f, grade = 1f))
+        assertTrue(board.sent.isEmpty())
+    }
+
+    @Test
     fun `pressed buttons are published and releases are not`() = runTest {
         val (board, session) = opened()
         val key = backgroundScope.async { session.keys.first() }

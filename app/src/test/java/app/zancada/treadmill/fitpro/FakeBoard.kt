@@ -100,6 +100,14 @@ class FakeBoard(initial: Map<Int, Float> = emptyMap()) : BoardLink {
         push(Feature.TARGET_KPH, 0f)
     }
 
+    /** Someone pressed the physical START while paused: the board resumes the belt at its own 2 km/h. */
+    fun pressStart() {
+        push(Feature.WORKOUT_STATE, BoardPhase.RUNNING.code.toFloat())
+        push(Feature.KEY_COOKED, Key.START.toFloat())
+        push(Feature.TARGET_KPH, 2f)
+        push(Feature.KEY_COOKED, 0f)
+    }
+
     fun clearSent() = sent.clear()
 
     private fun reply(frame: ByteArray) = session.receive(frame)

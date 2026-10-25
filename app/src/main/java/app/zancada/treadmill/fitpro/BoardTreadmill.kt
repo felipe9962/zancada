@@ -12,8 +12,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /**
@@ -38,6 +41,23 @@ class BoardTreadmill(
 
     override val buttons: Flow<Button> = session.keys.mapNotNull(::buttonOf)
 
+    /** What the workout last asked of the belt, which the board forgets when it resumes by itself. */
+    @Volatile private var wantedKmh = 0f
+    @Volatile private var wantedIncline = 0f
+
+    init {
+        // The physical START resumes a paused belt without asking us, at the board's own 2 km/h.
+        scope.launch {
+            var previous: BoardPhase? = null
+            session.state.map { it.phase }.distinctUntilChanged().collect { phase ->
+                if (phase == BoardPhase.RUNNING && previous in AT_REST && began.value && !starting) {
+                    session.restore(wantedKmh, wantedIncline)
+                }
+                previous = phase
+            }
+        }
+    }
+
     override suspend fun start(kmh: Float, incline: Float) {
         if (began.value || !session.ensureOpen()) return
         began.value = true
@@ -45,11 +65,15 @@ class BoardTreadmill(
     }
 
     override suspend fun setKmh(kmh: Float) {
-        if (current().phase == Phase.RUNNING) session.setSpeed(limits.clampKmh(kmh))
+        if (current().phase != Phase.RUNNING) return
+        wantedKmh = limits.clampKmh(kmh)
+        session.setSpeed(wantedKmh)
     }
 
     override suspend fun setIncline(incline: Float) {
-        if (current().phase == Phase.RUNNING) session.setGrade(limits.clampIncline(incline))
+        if (current().phase != Phase.RUNNING) return
+        wantedIncline = limits.clampIncline(incline)
+        session.setGrade(wantedIncline)
     }
 
     override suspend fun pause() {
@@ -70,8 +94,10 @@ class BoardTreadmill(
 
     private suspend fun run(kmh: Float, incline: Float) {
         starting = true
+        wantedKmh = limits.clampKmh(kmh)
+        wantedIncline = limits.clampIncline(incline)
         try {
-            session.run(limits.clampKmh(kmh), limits.clampIncline(incline))
+            session.run(wantedKmh, wantedIncline)
         } finally {
             starting = false
         }
