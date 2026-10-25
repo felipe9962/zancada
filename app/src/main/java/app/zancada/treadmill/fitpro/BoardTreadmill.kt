@@ -1,0 +1,127 @@
+package app.zancada.treadmill.fitpro
+
+import app.zancada.treadmill.Button
+import app.zancada.treadmill.Limits
+import app.zancada.treadmill.Phase
+import app.zancada.treadmill.Treadmill
+import app.zancada.treadmill.TreadmillKind
+import app.zancada.treadmill.TreadmillState
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.stateIn
+import kotlin.math.roundToInt
+
+/**
+ * The console's real belt for one workout. The [session] outlives the workout; this only
+ * translates between the two, so ending the workout's [scope] never lets go of the board.
+ */
+class BoardTreadmill(
+    private val session: BoardSession,
+    scope: CoroutineScope,
+) : Treadmill {
+    override val kind = TreadmillKind.REAL
+    override val limits: Limits = limitsOf(session.state.value)
+
+    /** From the first start on, a board waiting to start is a paused workout, not an idle one. */
+    private val began = MutableStateFlow(false)
+
+    /** A run sequence is on its way to the board, whose state may not show it yet. */
+    @Volatile private var starting = false
+
+    override val state: StateFlow<TreadmillState> =
+        combine(session.state, began, ::stateOf).stateIn(scope, SharingStarted.Eagerly, current())
+
+    override val buttons: Flow<Button> = session.keys.mapNotNull(::buttonOf)
+
+    override suspend fun start(kmh: Float, incline: Float) {
+        if (began.value || !session.ensureOpen()) return
+        began.value = true
+        run(kmh, incline)
+    }
+
+    override suspend fun setKmh(kmh: Float) {
+        if (current().phase == Phase.RUNNING) session.setSpeed(limits.clampKmh(kmh))
+    }
+
+    override suspend fun setIncline(incline: Float) {
+        if (current().phase == Phase.RUNNING) session.setGrade(limits.clampIncline(incline))
+    }
+
+    override suspend fun pause() {
+        val board = session.state.value
+        // Pausing a board at rest may be refused, which would read as a fault.
+        if (board.phase in AT_REST && board.fault == null && !starting) return
+        session.pause()
+    }
+
+    override suspend fun resume(kmh: Float, incline: Float) {
+        if (current().phase == Phase.PAUSED) run(kmh, incline)
+    }
+
+    override suspend fun finish() {
+        began.value = false
+        session.close()
+    }
+
+    private suspend fun run(kmh: Float, incline: Float) {
+        starting = true
+        try {
+            session.run(limits.clampKmh(kmh), limits.clampIncline(incline))
+        } finally {
+            starting = false
+        }
+    }
+
+    private fun current() = stateOf(session.state.value, began.value)
+
+    private fun stateOf(board: BoardState, began: Boolean): TreadmillState {
+        val failure = board.fault ?: NO_BOARD.takeIf { board.link == LinkState.OFFLINE }
+        return TreadmillState(
+            phase = if (failure != null) Phase.ERROR else phaseOf(board.phase, began),
+            kmh = board.targetKph,
+            incline = board.grade,
+            seconds = board.runningSeconds,
+            meters = board.runningMeters,
+            error = failure,
+        )
+    }
+
+    private fun phaseOf(phase: BoardPhase?, began: Boolean): Phase = when (phase) {
+        BoardPhase.WARM_UP, BoardPhase.RUNNING, BoardPhase.COOL_DOWN -> Phase.RUNNING
+        BoardPhase.PAUSED -> Phase.PAUSED
+        BoardPhase.READY_TO_START, BoardPhase.OFF_MACHINE -> if (began) Phase.PAUSED else Phase.IDLE
+        BoardPhase.NONE, BoardPhase.RESULTS, null -> Phase.IDLE
+    }
+
+    private fun buttonOf(key: Int): Button? = when (key) {
+        Key.START -> Button.START
+        Key.SPEED_UP -> Button.SPEED_UP
+        Key.SPEED_DOWN -> Button.SPEED_DOWN
+        Key.INCLINE_UP -> Button.INCLINE_UP
+        Key.INCLINE_DOWN -> Button.INCLINE_DOWN
+        else -> null
+    }
+
+    private companion object {
+        const val NO_BOARD = "the board does not answer"
+
+        val AT_REST = setOf(BoardPhase.NONE, BoardPhase.READY_TO_START, BoardPhase.PAUSED, BoardPhase.RESULTS)
+
+        /** The board's limits, rounded to the tenths the screen shows; the board reports 1.499 km/h. */
+        fun limitsOf(board: BoardState): Limits {
+            val fallback = Limits.LARGE_X
+            fun read(feature: Int, default: Float) = board.values[feature]?.let { (it * 10).roundToInt() / 10f } ?: default
+            return Limits(
+                minKmh = read(Feature.MIN_KPH, fallback.minKmh),
+                maxKmh = read(Feature.MAX_KPH, fallback.maxKmh),
+                minIncline = read(Feature.MIN_GRADE, fallback.minIncline),
+                maxIncline = read(Feature.MAX_GRADE, fallback.maxIncline),
+            )
+        }
+    }
+}

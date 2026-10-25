@@ -1,0 +1,151 @@
+package app.zancada.treadmill.fitpro
+
+import app.zancada.treadmill.Button
+import app.zancada.treadmill.Limits
+import app.zancada.treadmill.Phase
+import app.zancada.treadmill.TreadmillKind
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class BoardTreadmillTest {
+    private val paused = Feature.WORKOUT_STATE to 5f
+
+    @Test
+    fun `the limits are the board's own`() = runTest {
+        val (_, treadmill) = treadmill()
+
+        assertEquals(TreadmillKind.REAL, treadmill.kind)
+        assertEquals(Limits(minKmh = 1.5f, maxKmh = 20f, minIncline = -3f, maxIncline = 12f), treadmill.limits)
+    }
+
+    @Test
+    fun `starting runs the belt and the state follows the board`() = runTest {
+        val (board, treadmill) = treadmill()
+
+        treadmill.start(kmh = 3f, incline = 1f)
+        board.push(Feature.RUNNING_TIME, 5f)
+        board.push(Feature.RUNNING_DISTANCE, 4.2f)
+        runCurrent()
+
+        val state = treadmill.state.value
+        assertEquals(Phase.RUNNING, state.phase)
+        assertEquals(3f, state.kmh)
+        assertEquals(1f, state.incline)
+        assertEquals(5, state.seconds)
+        assertEquals(4.2f, state.meters)
+    }
+
+    @Test
+    fun `the physical STOP shows as a pause`() = runTest {
+        val (board, treadmill) = treadmill()
+        treadmill.start(kmh = 3f, incline = 0f)
+
+        board.pressStop()
+        runCurrent()
+        assertEquals(Phase.PAUSED, treadmill.state.value.phase)
+        assertEquals(0f, treadmill.state.value.kmh)
+    }
+
+    @Test
+    fun `ready to start counts as a pause once the workout began`() = runTest {
+        val (board, treadmill) = treadmill()
+        board.push(Feature.WORKOUT_STATE, BoardPhase.READY_TO_START.code.toFloat())
+        runCurrent()
+        assertEquals(Phase.IDLE, treadmill.state.value.phase)
+
+        treadmill.start(kmh = 3f, incline = 0f)
+        board.push(Feature.WORKOUT_STATE, BoardPhase.READY_TO_START.code.toFloat())
+        runCurrent()
+        assertEquals(Phase.PAUSED, treadmill.state.value.phase)
+    }
+
+    @Test
+    fun `a fault shows as an error with its reason`() = runTest {
+        val (board, treadmill) = treadmill()
+        treadmill.start(kmh = 3f, incline = 0f)
+
+        board.push(Feature.CONTROLLER_ERROR, 4f)
+        runCurrent()
+        assertEquals(Phase.ERROR, treadmill.state.value.phase)
+        assertNotNull(treadmill.state.value.error)
+    }
+
+    @Test
+    fun `a board that never answered is an error`() = runTest {
+        val board = FakeBoard().apply { silent = true }
+        val session = BoardSession(board, backgroundScope).also { board.session = it }
+        session.open()
+        val treadmill = BoardTreadmill(session, backgroundScope)
+        runCurrent()
+
+        assertEquals(Phase.ERROR, treadmill.state.value.phase)
+    }
+
+    @Test
+    fun `pausing is sent even after a fault`() = runTest {
+        val (board, treadmill) = treadmill()
+        treadmill.start(kmh = 3f, incline = 0f)
+        board.push(Feature.CONTROLLER_ERROR, 4f)
+        runCurrent()
+        board.clearSent()
+
+        treadmill.pause()
+        assertEquals(listOf(paused), board.writes)
+    }
+
+    @Test
+    fun `finishing closes the board's session and resets the counters`() = runTest {
+        val (board, treadmill) = treadmill()
+        treadmill.start(kmh = 3f, incline = 0f)
+        board.push(Feature.RUNNING_TIME, 30f)
+        runCurrent()
+
+        treadmill.finish()
+        runCurrent()
+        assertEquals(listOf(Feature.WORKOUT_STATE to 6f, Feature.WORKOUT_STATE to 0f), board.writes.takeLast(2))
+        assertEquals(Phase.IDLE, treadmill.state.value.phase)
+        assertEquals(0, treadmill.state.value.seconds)
+    }
+
+    @Test
+    fun `a new workout reopens a board left with a fault`() = runTest {
+        val (_, treadmill, session) = treadmillWithSession()
+        session.fail("test")
+        runCurrent()
+
+        treadmill.start(kmh = 3f, incline = 0f)
+        runCurrent()
+        assertEquals(Phase.RUNNING, treadmill.state.value.phase)
+    }
+
+    @Test
+    fun `the console's buttons arrive as buttons, but STOP and the fan stay with the board`() = runTest {
+        val (board, treadmill) = treadmill()
+        val pressed = backgroundScope.async { treadmill.buttons.first() }
+        runCurrent()
+
+        board.push(Feature.KEY_COOKED, Key.STOP.toFloat())
+        board.push(Feature.KEY_COOKED, Key.FAN_DOWN.toFloat())
+        board.push(Feature.KEY_COOKED, Key.SPEED_UP.toFloat())
+        runCurrent()
+        assertTrue(pressed.isCompleted)
+        assertEquals(Button.SPEED_UP, pressed.await())
+    }
+
+    private suspend fun TestScope.treadmill(): Pair<FakeBoard, BoardTreadmill> =
+        treadmillWithSession().let { (board, treadmill) -> board to treadmill }
+
+    private suspend fun TestScope.treadmillWithSession(): Triple<FakeBoard, BoardTreadmill, BoardSession> {
+        val board = FakeBoard()
+        val session = BoardSession(board, backgroundScope).also { board.session = it }
+        check(session.open())
+        return Triple(board, BoardTreadmill(session, backgroundScope), session)
+    }
+}

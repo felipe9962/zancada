@@ -57,6 +57,26 @@ class BoardSessionTest {
     }
 
     @Test
+    fun `ensureOpen leaves a ready board alone`() = runTest {
+        val (board, session) = opened()
+        board.clearSent()
+
+        assertTrue(session.ensureOpen())
+        assertTrue(board.sent.isEmpty())
+    }
+
+    @Test
+    fun `ensureOpen reads the board again after a fault`() = runTest {
+        val (_, session) = opened()
+        session.fail("test")
+        runCurrent()
+
+        assertTrue(session.ensureOpen())
+        assertNull(session.state.value.fault)
+        assertEquals(LinkState.READY, session.state.value.link)
+    }
+
+    @Test
     fun `run sends running then the speed then the grade`() = runTest {
         val (board, session) = opened()
 

@@ -69,6 +69,8 @@ class FakeBoard(initial: Map<Int, Float> = emptyMap()) : BoardLink {
                 if (feature == refuseWritesTo) return true.also { reply(error(RequestType.WRITE, 7)) }
                 reply(ack(RequestType.WRITE))
                 push(feature, value)
+                // The incline motor is instant here.
+                if (feature == Feature.TARGET_GRADE) push(Feature.CURRENT_GRADE, value)
                 if (feature == Feature.WORKOUT_STATE && value == BoardPhase.RUNNING.code.toFloat()) {
                     push(Feature.TARGET_KPH, 2f)
                 }

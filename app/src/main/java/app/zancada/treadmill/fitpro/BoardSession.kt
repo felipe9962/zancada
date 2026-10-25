@@ -65,6 +65,7 @@ class BoardSession(
     private val packets = Channel<ByteArray>(Channel.UNLIMITED)
     private val frames = MutableSharedFlow<Frame>(extraBufferCapacity = 64)
     private val requests = Mutex()
+    private val opening = Mutex()
     private val reader = PacketReader()
 
     /** Bumped by every pause, so a run sequence it interrupts stops sending. */
@@ -92,7 +93,15 @@ class BoardSession(
      * Reads the board from scratch: features, subscriptions, then a belt left moving is paused
      * and a session left open is closed. False when the board does not answer.
      */
-    suspend fun open(): Boolean {
+    suspend fun open(): Boolean = opening.withLock { read() }
+
+    /** Opens the board unless it is already ready with no fault, e.g. before a new workout. */
+    suspend fun ensureOpen(): Boolean = opening.withLock {
+        val current = state.value
+        (current.link == LinkState.READY && current.fault == null) || read()
+    }
+
+    private suspend fun read(): Boolean {
         _state.value = BoardState(link = LinkState.CONNECTING)
         val supported = mutableSetOf<Int>()
         val answered = transact(FitPro.unsubscribeAll(), SETUP_TIMEOUT_MS) {
