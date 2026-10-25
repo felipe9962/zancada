@@ -42,7 +42,6 @@ class ConsoleBoard(private val context: Context, private val scope: CoroutineSco
             addAction(UsbManager.ACTION_USB_DEVICE_DETACHED)
         }
         context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        pauseOnCrash()
         scope.launch { ensureOpen() }
     }
 
@@ -73,14 +72,8 @@ class ConsoleBoard(private val context: Context, private val scope: CoroutineSco
         usb.requestPermission(device, PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_MUTABLE))
     }
 
-    /** The board keeps the belt going without the app, so a crash pauses it on the way out. */
-    private fun pauseOnCrash() {
-        val previous = Thread.getDefaultUncaughtExceptionHandler()
-        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
-            runCatching { transport.sendNow(FitPro.pause()) }
-            previous?.uncaughtException(thread, error)
-        }
-    }
+    /** Pauses the belt right away, from any thread, without waiting for the session: for a crash. */
+    fun pauseNow(): Boolean = transport.sendNow(FitPro.pause())
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
