@@ -91,12 +91,13 @@ fun <T> firstFree(options: List<T>, taken: Collection<T>): T = options.firstOrNu
 /**
  * Creates a profile when [initial] is null, otherwise edits or deletes it. A new profile is only a
  * name, an animal and a colour; the speed limit and deleting come with editing. [others] are the
- * rest of the household, whose animals and colours a new profile avoids.
+ * rest of the household, whose animals and colours a new profile avoids. [sessions] is null
+ * while the profile's workouts are still being counted.
  */
 @Composable
 fun ProfileEditor(
     initial: Profile?,
-    sessions: Int,
+    sessions: Int?,
     others: List<Profile>,
     onSave: (name: String, animal: String, color: String, maxKmh: Float?) -> Unit,
     onDelete: () -> Unit,
@@ -367,16 +368,16 @@ private fun StepButton(icon: Int, description: String, enabled: Boolean, onClick
 }
 
 @Composable
-private fun DeleteDialog(name: String, sessions: Int, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+private fun DeleteDialog(name: String, sessions: Int?, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Palette.Sand,
         title = { Text(stringResource(R.string.delete_profile_title, name), style = MaterialTheme.typography.headlineMedium, color = Palette.Sea) },
         text = {
-            val consequence = if (sessions == 0) {
-                stringResource(R.string.delete_profile_no_sessions)
-            } else {
-                pluralStringResource(R.plurals.delete_profile_sessions, sessions, sessions)
+            val consequence = when (sessions) {
+                null -> stringResource(R.string.delete_profile_undone)
+                0 -> stringResource(R.string.delete_profile_no_sessions)
+                else -> pluralStringResource(R.plurals.delete_profile_sessions, sessions, sessions)
             }
             Text(consequence, style = MaterialTheme.typography.bodyLarge, color = Palette.Sea)
         },

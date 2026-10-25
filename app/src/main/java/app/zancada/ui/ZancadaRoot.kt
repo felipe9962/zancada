@@ -77,7 +77,8 @@ fun ZancadaRoot(viewModel: ZancadaViewModel) {
         }
         is Screen.Editor -> {
             val profile = current.profile
-            val sessions by produceState(0, profile?.id) {
+            // Null until counted, so the delete dialog never says "no workouts" before it knows.
+            val sessions by produceState<Int?>(null, profile?.id) {
                 value = profile?.let { viewModel.countSessions(it.id) } ?: 0
             }
             ProfileEditor(

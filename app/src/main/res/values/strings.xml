@@ -48,6 +48,7 @@
         <item quantity="one">Their %d workout will be deleted too. This can\'t be undone.</item>
         <item quantity="other">Their %d workouts will be deleted too. This can\'t be undone.</item>
     </plurals>
+    <string name="delete_profile_undone">This can\'t be undone.</string>
     <string name="delete_profile_no_sessions">They have no workouts yet. This can\'t be undone.</string>
 
     <string name="intensity_green">Easy going</string>

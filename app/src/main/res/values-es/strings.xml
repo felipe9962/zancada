@@ -48,6 +48,7 @@
         <item quantity="many">Se borrarán sus %d entrenos. No se puede deshacer.</item>
         <item quantity="other">Se borrarán sus %d entrenos. No se puede deshacer.</item>
     </plurals>
+    <string name="delete_profile_undone">No se puede deshacer.</string>
     <string name="delete_profile_no_sessions">Todavía no tiene entrenos. No se puede deshacer.</string>
 
     <string name="intensity_green">Suave</string>

@@ -34,7 +34,7 @@ class ProfileEditorTest {
     private var saved: Saved? = null
     private var deleted = false
 
-    private fun paint(initial: Profile?, sessions: Int = 0, others: List<Profile> = emptyList()) {
+    private fun paint(initial: Profile?, sessions: Int? = 0, others: List<Profile> = emptyList()) {
         composeRule.setContent {
             ZancadaTheme {
                 ProfileEditor(
@@ -117,6 +117,16 @@ class ProfileEditorTest {
 
         composeRule.onNodeWithText("Se borrarán sus 12 entrenos", substring = true).assertExists()
         assertFalse(deleted)
+    }
+
+    @Test
+    fun `the delete dialog makes no claim about workouts it has not counted yet`() {
+        paint(initial = ana, sessions = null)
+
+        composeRule.onNodeWithText("Borrar perfil").performClick()
+
+        composeRule.onNodeWithText("Todavía no tiene entrenos", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("No se puede deshacer", substring = true).assertExists()
     }
 
     @Test
