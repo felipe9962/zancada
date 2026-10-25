@@ -1,4 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name" translatable="false">Zancada</string>
+
+    <string name="picker_title">Who\'s training?</string>
+    <string name="week_at_home">This week at home</string>
+    <plurals name="week_days_trained">
+        <item quantity="one">Trained %d day this week at home</item>
+        <item quantity="other">Trained %d days this week at home</item>
+    </plurals>
+    <string name="rank">#%1$d</string>
+    <string name="level">Level</string>
+    <string name="guest">Guest</string>
+    <string name="guest_hint">Train without saving</string>
+    <string name="profile_new">New profile</string>
+    <string name="profile_new_hint">Pick an animal and a color</string>
+    <string name="action_train">Train</string>
+    <string name="action_edit_profile">Edit profile</string>
+    <string name="just_watching">Just watching?</string>
+    <string name="android_settings">Android settings</string>
+
+    <string name="intensity_green">Easy going</string>
+    <string name="intensity_yellow">Moderate</string>
+    <string name="intensity_red">Hard</string>
 </resources>

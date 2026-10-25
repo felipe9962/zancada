@@ -1,3 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="picker_title">¿Quién va a entrenar?</string>
+    <string name="week_at_home">Esta semana en casa</string>
+    <plurals name="week_days_trained">
+        <item quantity="one">Esta semana se ha entrenado %d día en casa</item>
+        <item quantity="many">Esta semana se ha entrenado %d días en casa</item>
+        <item quantity="other">Esta semana se ha entrenado %d días en casa</item>
+    </plurals>
+    <string name="rank">%1$dº</string>
+    <string name="level">Nivel</string>
+    <string name="guest">Invitado</string>
+    <string name="guest_hint">Entrena sin guardar</string>
+    <string name="profile_new">Nuevo perfil</string>
+    <string name="profile_new_hint">Elige animal y color</string>
+    <string name="action_train">Entrenar</string>
+    <string name="action_edit_profile">Editar perfil</string>
+    <string name="just_watching">¿Solo ver algo?</string>
+    <string name="android_settings">Ajustes de Android</string>
+
+    <string name="intensity_green">Suave</string>
+    <string name="intensity_yellow">Moderado</string>
+    <string name="intensity_red">Intenso</string>
 </resources>

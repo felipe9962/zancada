@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The sea shows from the first frame, before Compose draws anything. -->
+    <style name="Theme.Zancada" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/sea</item>
+    </style>
+</resources>
