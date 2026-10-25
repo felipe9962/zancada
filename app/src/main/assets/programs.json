@@ -1,0 +1,56 @@
+[
+  {
+    "id": "beach",
+    "segments": [
+      {"duration_s": 180, "kmh": 4.5, "incline": 0},
+      {"duration_s": 360, "kmh": 5.0, "incline": 0.5},
+      {"duration_s": 360, "kmh": 5.5, "incline": 1},
+      {"duration_s": 360, "kmh": 5.0, "incline": 0.5},
+      {"duration_s": 240, "kmh": 4.5, "incline": 0}
+    ]
+  },
+  {
+    "id": "mountain",
+    "segments": [
+      {"duration_s": 180, "kmh": 4.5, "incline": 0},
+      {"duration_s": 240, "kmh": 5.0, "incline": 4},
+      {"duration_s": 120, "kmh": 5.5, "incline": -2},
+      {"duration_s": 240, "kmh": 5.0, "incline": 6},
+      {"duration_s": 120, "kmh": 5.5, "incline": -2},
+      {"duration_s": 240, "kmh": 4.5, "incline": 8},
+      {"duration_s": 180, "kmh": 5.0, "incline": -2},
+      {"duration_s": 240, "kmh": 5.5, "incline": 1},
+      {"duration_s": 240, "kmh": 4.5, "incline": 0}
+    ]
+  },
+  {
+    "id": "lighthouse",
+    "segments": [
+      {"duration_s": 120, "kmh": 5.0, "incline": 1},
+      {"duration_s": 120, "kmh": 6.0, "incline": 6},
+      {"duration_s": 60, "kmh": 5.0, "incline": 0},
+      {"duration_s": 120, "kmh": 6.0, "incline": 7},
+      {"duration_s": 60, "kmh": 5.0, "incline": 0},
+      {"duration_s": 120, "kmh": 6.0, "incline": 8},
+      {"duration_s": 60, "kmh": 5.0, "incline": 0},
+      {"duration_s": 120, "kmh": 6.0, "incline": 7},
+      {"duration_s": 60, "kmh": 5.0, "incline": 0},
+      {"duration_s": 120, "kmh": 6.0, "incline": 6},
+      {"duration_s": 60, "kmh": 5.0, "incline": 0},
+      {"duration_s": 180, "kmh": 4.5, "incline": 0}
+    ]
+  },
+  {
+    "id": "seafront",
+    "segments": [
+      {"duration_s": 240, "kmh": 5.0, "incline": 0},
+      {"duration_s": 60, "kmh": 6.5, "incline": 0},
+      {"duration_s": 240, "kmh": 8.0, "incline": 0.5},
+      {"duration_s": 120, "kmh": 5.5, "incline": 0},
+      {"duration_s": 240, "kmh": 8.5, "incline": 0.5},
+      {"duration_s": 120, "kmh": 5.5, "incline": 0},
+      {"duration_s": 240, "kmh": 9.0, "incline": 0.5},
+      {"duration_s": 240, "kmh": 5.0, "incline": 0}
+    ]
+  }
+]
