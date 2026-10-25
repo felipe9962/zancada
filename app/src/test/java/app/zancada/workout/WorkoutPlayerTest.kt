@@ -8,6 +8,10 @@ import app.zancada.treadmill.GuideTreadmill
 import app.zancada.treadmill.Phase
 import app.zancada.treadmill.SimulatedTreadmill
 import app.zancada.treadmill.Treadmill
+import app.zancada.treadmill.fitpro.BoardSession
+import app.zancada.treadmill.fitpro.BoardTreadmill
+import app.zancada.treadmill.fitpro.FakeBoard
+import app.zancada.treadmill.fitpro.Feature
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -204,5 +208,29 @@ class WorkoutPlayerTest {
         treadmill.press(Button.START)
         advanceTimeBy(400)
         assertEquals(Phase.RUNNING, treadmill.state.value.phase)
+    }
+
+    @Test
+    fun `STOP while the console's belt is starting pauses it`() = runTest {
+        val board = FakeBoard()
+        val session = BoardSession(board, backgroundScope).also { board.session = it }
+        check(session.open())
+        val (treadmill, player) = playerOn(BoardTreadmill(session, backgroundScope), null)
+        runCurrent()
+
+        // RUNNING is on its way to the board when STOP is tapped.
+        player.begin()
+        player.pause()
+        runCurrent()
+        assertEquals(Phase.PAUSED, treadmill.state.value.phase)
+        assertEquals(PauseReason.USER, player.state.value.pause)
+        assertEquals(listOf(3f, 5f), board.writes.filter { it.first == Feature.WORKOUT_STATE }.map { it.second })
+        assertTrue((Feature.TARGET_KPH to 3f) !in board.writes)
+        assertNull(session.state.value.fault)
+
+        player.resume()
+        runCurrent()
+        assertEquals(Phase.RUNNING, treadmill.state.value.phase)
+        assertEquals(3f, treadmill.state.value.kmh)
     }
 }

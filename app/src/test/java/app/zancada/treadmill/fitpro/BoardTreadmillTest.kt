@@ -4,13 +4,16 @@ import app.zancada.treadmill.Button
 import app.zancada.treadmill.Limits
 import app.zancada.treadmill.Phase
 import app.zancada.treadmill.TreadmillKind
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -162,6 +165,43 @@ class BoardTreadmillTest {
     }
 
     @Test
+    fun `a pause before the board runs keeps it still, reads as paused and resumes`() = runTest {
+        val (board, treadmill, session) = treadmillWithSession(
+            Feature.SYSTEM_MODE to 2f,
+            Feature.IDLE_SYSTEM_MODE_LOCK to 1f,
+        )
+        board.push(Feature.SYSTEM_MODE, 1f)
+        runCurrent()
+
+        // The unlock is still on its way when the pause comes.
+        backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { treadmill.start(kmh = 3f, incline = 0f) }
+        backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { treadmill.pause() }
+        runCurrent()
+        assertEquals(listOf(Feature.IDLE_SYSTEM_MODE_LOCK to 0f), board.writes)
+        assertEquals(Phase.PAUSED, treadmill.state.value.phase)
+        assertNull(session.state.value.fault)
+
+        treadmill.resume(kmh = 3f, incline = 0f)
+        runCurrent()
+        assertEquals(Phase.RUNNING, treadmill.state.value.phase)
+        assertEquals(3f, treadmill.state.value.kmh)
+    }
+
+    @Test
+    fun `a pause while the board reopens keeps the belt still`() = runTest {
+        val (board, treadmill, session) = treadmillWithSession()
+        session.fail("test")
+        runCurrent()
+        board.clearSent()
+
+        backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { treadmill.start(kmh = 3f, incline = 0f) }
+        backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { treadmill.pause() }
+        runCurrent()
+        assertTrue((Feature.WORKOUT_STATE to 3f) !in board.writes)
+        assertEquals(Phase.PAUSED, treadmill.state.value.phase)
+    }
+
+    @Test
     fun `a new workout reopens a board left with a fault`() = runTest {
         val (_, treadmill, session) = treadmillWithSession()
         session.fail("test")
@@ -189,8 +229,10 @@ class BoardTreadmillTest {
     private suspend fun TestScope.treadmill(): Pair<FakeBoard, BoardTreadmill> =
         treadmillWithSession().let { (board, treadmill) -> board to treadmill }
 
-    private suspend fun TestScope.treadmillWithSession(): Triple<FakeBoard, BoardTreadmill, BoardSession> {
-        val board = FakeBoard()
+    private suspend fun TestScope.treadmillWithSession(
+        vararg initial: Pair<Int, Float>,
+    ): Triple<FakeBoard, BoardTreadmill, BoardSession> {
+        val board = FakeBoard(initial.toMap())
         val session = BoardSession(board, backgroundScope).also { board.session = it }
         check(session.open())
         return Triple(board, BoardTreadmill(session, backgroundScope), session)

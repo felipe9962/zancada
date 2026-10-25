@@ -75,6 +75,9 @@ class BoardSession(
     /** A request is waiting for its answer, so an error frame now is that answer. */
     @Volatile private var awaiting = false
 
+    /** The last workout phase the app sent; the board's own report of it may still be on its way. */
+    @Volatile private var phaseSent: Float? = null
+
     private val _state = MutableStateFlow(BoardState())
     val state: StateFlow<BoardState> = _state.asStateFlow()
 
@@ -159,7 +162,11 @@ class BoardSession(
     /** False, with nothing sent, when a pause comes before the write goes out. */
     suspend fun setGrade(grade: Float): Boolean = usable() && control(Feature.TARGET_GRADE, clampGrade(grade), pauses.get())
 
-    /** Pauses the belt. Always sent, even with a fault. */
+    /**
+     * Pauses the belt. Sent whenever it could be moving: the board says so, a RUNNING went out
+     * that it has not reported yet, or there is a fault. A board at rest may refuse it, which
+     * would read as a fault, so then nothing is sent.
+     */
     suspend fun pause(): Boolean {
         pauses.incrementAndGet()
         return control(Feature.WORKOUT_STATE, BoardPhase.PAUSED)
@@ -190,6 +197,9 @@ class BoardSession(
      * The board powers up locked in idle and refuses to run until told otherwise, which iFit did
      * at every start. It only takes the unlock in idle, so a lock found with the key out waits for the run.
      */
+    private fun nothingToPause(): Boolean =
+        !state.value.moving && state.value.fault == null && phaseSent != BoardPhase.RUNNING.code.toFloat()
+
     private suspend fun unlockIdle(): Boolean {
         val values = state.value.values
         val locked = values[Feature.IDLE_SYSTEM_MODE_LOCK].let { it != null && it != 0f }
@@ -223,7 +233,8 @@ class BoardSession(
     /**
      * A write that moves the belt: anything but a prompt answer pauses it and sets a fault. No retries.
      * With a [generation] it is dropped, with no fault, if a pause came since; a speed or grade the
-     * board already has is not sent at all. Both are decided once it is this write's turn.
+     * board already has is not sent at all, nor a pause with nothing to pause. All of it is decided
+     * once it is this write's turn.
      *
      * The answer is the write ACK, or the event with the value written: the board repeats its last
      * packet, so a second bare ACK in a row is filtered out as a repeat and only the event is left.
@@ -236,7 +247,9 @@ class BoardSession(
                 when {
                     generation != null && pauses.get() != generation -> Outcome.INTERRUPTED
                     feature != Feature.WORKOUT_STATE && state.value.values[feature] == value -> Outcome.OK
-                    else -> null
+                    feature == Feature.WORKOUT_STATE && value == BoardPhase.PAUSED.code.toFloat() &&
+                        nothingToPause() -> Outcome.OK
+                    else -> null.also { if (feature == Feature.WORKOUT_STATE) phaseSent = value }
                 }
             },
         ) {

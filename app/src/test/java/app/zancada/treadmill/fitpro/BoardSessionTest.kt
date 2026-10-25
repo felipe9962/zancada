@@ -356,10 +356,23 @@ class BoardSessionTest {
 
         // The unlock is still on its way when the pause comes, so the pause goes before RUNNING.
         val start = backgroundScope.async(start = CoroutineStart.UNDISPATCHED) { session.run(kph = 3f, grade = 1f) }
-        backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { session.pause() }.join()
+        val pause = backgroundScope.async(start = CoroutineStart.UNDISPATCHED) { session.pause() }
 
         assertFalse(start.await())
-        assertEquals(listOf(Feature.IDLE_SYSTEM_MODE_LOCK to 0f, paused), board.writes)
+        assertTrue(pause.await())
+        // Nothing ran, so no PAUSED goes out either: a board at rest refuses it.
+        assertEquals(listOf(Feature.IDLE_SYSTEM_MODE_LOCK to 0f), board.writes)
+        assertNull(session.state.value.fault)
+    }
+
+    @Test
+    fun `a pause right after running is sent although the board has not reported it runs`() = runTest {
+        val (board, session) = opened()
+        board.slowToReport = Feature.WORKOUT_STATE
+
+        assertTrue(session.run(kph = 3f, grade = 0f))
+        assertTrue(session.pause())
+        assertEquals(paused, board.writes.last())
     }
 
     @Test

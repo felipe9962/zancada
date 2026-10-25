@@ -79,8 +79,9 @@ class WorkoutPlayer(
         command { treadmill.start(commandedKmh, commandedIncline) }
     }
 
+    /** Also while the belt is still starting: the tap must not be lost before it shows as running. */
     fun pause() {
-        if (isRunning()) requestPause(PauseReason.USER)
+        if (isRunning() || isStarting()) requestPause(PauseReason.USER)
     }
 
     fun resume() {
@@ -216,6 +217,8 @@ class WorkoutPlayer(
     )
 
     private fun isRunning() = startedAt != null && !closing && treadmill.state.value.phase == Phase.RUNNING
+
+    private fun isStarting() = startedAt != null && !closing && treadmill.state.value.phase == Phase.IDLE
 
     private fun segmentAt(second: Int): Int =
         segmentEnds.indexOfFirst { second < it }.let { if (it < 0) segmentEnds.lastIndex.coerceAtLeast(0) else it }

@@ -46,6 +46,9 @@ class FakeBoard(initial: Map<Int, Float> = emptyMap()) : BoardLink {
     /** Runs once the board has answered a write: someone at the console between two requests. */
     var afterWrite: ((feature: Int, value: Float) -> Unit)? = null
 
+    /** The board changes this feature but is slow to report it: its events never arrive. */
+    var slowToReport: Int? = null
+
     /** The (feature, value) pairs of every write request sent, in order. */
     val writes: List<Pair<Int, Float>>
         get() = sent.filter { it[1].toInt() == RequestType.WRITE }.map { frame ->
@@ -109,7 +112,7 @@ class FakeBoard(initial: Map<Int, Float> = emptyMap()) : BoardLink {
     /** The board announces a new value on its own, as it does every second while running. */
     fun push(feature: Int, value: Float) {
         values[feature] = value
-        reply(event(feature, value))
+        if (feature != slowToReport) reply(event(feature, value))
     }
 
     /** Someone pressed the physical STOP: the board pauses the belt by itself. */

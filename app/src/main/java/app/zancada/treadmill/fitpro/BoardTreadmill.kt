@@ -33,11 +33,17 @@ class BoardTreadmill(
     /** From the first start on, a board waiting to start is a paused workout, not an idle one. */
     private val began = MutableStateFlow(false)
 
-    /** A run sequence is on its way to the board, whose state may not show it yet. */
+    /** A start or run sequence is on its way to the board, whose state may not show it yet. */
     @Volatile private var starting = false
 
+    /** A pause came while starting: what is left of the run is not sent. */
+    @Volatile private var stopped = false
+
+    /** That pause left the board at rest, which is still a paused workout, not an idle one. */
+    private val held = MutableStateFlow(false)
+
     override val state: StateFlow<TreadmillState> =
-        combine(session.state, began, ::stateOf).stateIn(scope, SharingStarted.Eagerly, current())
+        combine(session.state, began, held, ::stateOf).stateIn(scope, SharingStarted.Eagerly, current())
 
     override val buttons: Flow<Button> = session.keys.mapNotNull(::buttonOf)
 
@@ -59,9 +65,16 @@ class BoardTreadmill(
     }
 
     override suspend fun start(kmh: Float, incline: Float) {
-        if (began.value || !session.ensureOpen()) return
-        began.value = true
-        run(kmh, incline)
+        if (began.value) return
+        // Reopening the board is part of starting: a pause then keeps the belt still too.
+        starting = true
+        try {
+            if (!session.ensureOpen()) return
+            began.value = true
+            if (!stopped) run(kmh, incline)
+        } finally {
+            starting = false
+        }
     }
 
     override suspend fun setKmh(kmh: Float) {
@@ -80,7 +93,11 @@ class BoardTreadmill(
         val board = session.state.value
         // Pausing a board at rest may be refused, which would read as a fault.
         if (board.phase in AT_REST && board.fault == null && !starting) return
+        val duringStart = starting
+        if (duringStart) stopped = true
         session.pause()
+        // Only now: a RUNNING already on its way would show as running in between.
+        if (duringStart && stopped) held.value = true
     }
 
     override suspend fun resume(kmh: Float, incline: Float) {
@@ -89,11 +106,15 @@ class BoardTreadmill(
 
     override suspend fun finish() {
         began.value = false
+        stopped = false
+        held.value = false
         session.close()
     }
 
     private suspend fun run(kmh: Float, incline: Float) {
         starting = true
+        stopped = false
+        held.value = false
         wantedKmh = limits.clampKmh(kmh)
         wantedIncline = limits.clampIncline(incline)
         try {
@@ -103,12 +124,12 @@ class BoardTreadmill(
         }
     }
 
-    private fun current() = stateOf(session.state.value, began.value)
+    private fun current() = stateOf(session.state.value, began.value, held.value)
 
-    private fun stateOf(board: BoardState, began: Boolean): TreadmillState {
+    private fun stateOf(board: BoardState, began: Boolean, held: Boolean): TreadmillState {
         val failure = board.fault ?: NO_BOARD.takeIf { board.link == LinkState.OFFLINE }
         return TreadmillState(
-            phase = if (failure != null) Phase.ERROR else phaseOf(board.phase, began),
+            phase = if (failure != null) Phase.ERROR else phaseOf(board.phase, began, held),
             kmh = board.targetKph,
             incline = board.grade,
             seconds = board.runningSeconds,
@@ -117,11 +138,11 @@ class BoardTreadmill(
         )
     }
 
-    private fun phaseOf(phase: BoardPhase?, began: Boolean): Phase = when (phase) {
+    private fun phaseOf(phase: BoardPhase?, began: Boolean, held: Boolean): Phase = when (phase) {
         BoardPhase.WARM_UP, BoardPhase.RUNNING, BoardPhase.COOL_DOWN -> Phase.RUNNING
         BoardPhase.PAUSED -> Phase.PAUSED
         BoardPhase.READY_TO_START, BoardPhase.OFF_MACHINE -> if (began) Phase.PAUSED else Phase.IDLE
-        BoardPhase.NONE, BoardPhase.RESULTS, null -> Phase.IDLE
+        BoardPhase.NONE, BoardPhase.RESULTS, null -> if (held) Phase.PAUSED else Phase.IDLE
     }
 
     private fun buttonOf(key: Int): Button? = when (key) {
