@@ -1,10 +1,15 @@
 package app.zancada.treadmill
 
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.emptyFlow
 
 enum class Phase { IDLE, RUNNING, PAUSED, ERROR }
 
 enum class TreadmillKind { REAL, SIMULATED, GUIDE }
+
+/** The console's buttons the app answers; the board handles STOP and the fan by itself. */
+enum class Button { START, SPEED_UP, SPEED_DOWN, INCLINE_UP, INCLINE_DOWN }
 
 /** An immutable snapshot of the belt. [seconds] and [meters] belong to the current session. */
 data class TreadmillState(
@@ -36,6 +41,9 @@ interface Treadmill {
     val kind: TreadmillKind
     val limits: Limits
     val state: StateFlow<TreadmillState>
+
+    /** The console's buttons as they are pressed. */
+    val buttons: Flow<Button> get() = emptyFlow()
 
     suspend fun start(kmh: Float, incline: Float)
 

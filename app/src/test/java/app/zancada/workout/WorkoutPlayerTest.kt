@@ -3,6 +3,7 @@ package app.zancada.workout
 import app.zancada.programs.Caps
 import app.zancada.programs.Program
 import app.zancada.programs.Segment
+import app.zancada.treadmill.Button
 import app.zancada.treadmill.GuideTreadmill
 import app.zancada.treadmill.Phase
 import app.zancada.treadmill.SimulatedTreadmill
@@ -164,5 +165,44 @@ class WorkoutPlayerTest {
         runCurrent()
 
         assertEquals("no reply", player.state.value.summary?.error)
+    }
+
+    @Test
+    fun `the console's speed buttons move the pace`() = runTest {
+        val (treadmill, player) = player(null)
+        player.begin()
+        advanceTimeBy(400)
+
+        treadmill.press(Button.SPEED_UP)
+        runCurrent()
+        assertEquals(3.5f, treadmill.state.value.kmh)
+        treadmill.press(Button.SPEED_DOWN)
+        treadmill.press(Button.SPEED_DOWN)
+        runCurrent()
+        assertEquals(2.5f, treadmill.state.value.kmh)
+    }
+
+    @Test
+    fun `the console's incline buttons move the incline`() = runTest {
+        val (treadmill, player) = playerOn(SimulatedTreadmill(backgroundScope, realistic = false), null)
+        player.begin()
+        runCurrent()
+
+        treadmill.press(Button.INCLINE_UP)
+        runCurrent()
+        assertEquals(1f, treadmill.state.value.incline)
+    }
+
+    @Test
+    fun `the console's START resumes a workout the board paused`() = runTest {
+        val (treadmill, player) = player(null)
+        player.begin()
+        advanceTimeBy(2_050)
+        treadmill.pressStop()
+        runCurrent()
+
+        treadmill.press(Button.START)
+        advanceTimeBy(400)
+        assertEquals(Phase.RUNNING, treadmill.state.value.phase)
     }
 }

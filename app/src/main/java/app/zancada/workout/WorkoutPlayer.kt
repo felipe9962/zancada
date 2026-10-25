@@ -3,6 +3,7 @@ package app.zancada.workout
 import app.zancada.programs.Caps
 import app.zancada.programs.Program
 import app.zancada.programs.Segment
+import app.zancada.treadmill.Button
 import app.zancada.treadmill.Phase
 import app.zancada.treadmill.Treadmill
 import app.zancada.treadmill.TreadmillKind
@@ -66,6 +67,7 @@ class WorkoutPlayer(
 
     init {
         scope.launch { treadmill.state.collect(::onState) }
+        scope.launch { treadmill.buttons.collect(::onButton) }
     }
 
     fun begin() {
@@ -107,6 +109,17 @@ class WorkoutPlayer(
         inclineOffset += incline - commandedIncline
         commandedIncline = incline
         command { treadmill.setIncline(incline) }
+    }
+
+    /** The console's own buttons do what the screen's do. */
+    private fun onButton(button: Button) {
+        when (button) {
+            Button.START -> resume()
+            Button.SPEED_UP -> adjustKmh(KMH_STEP)
+            Button.SPEED_DOWN -> adjustKmh(-KMH_STEP)
+            Button.INCLINE_UP -> adjustIncline(INCLINE_STEP)
+            Button.INCLINE_DOWN -> adjustIncline(-INCLINE_STEP)
+        }
     }
 
     private fun onState(belt: TreadmillState) {

@@ -3,7 +3,10 @@ package app.zancada.treadmill
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -28,6 +31,9 @@ class SimulatedTreadmill(
 
     private val _state = MutableStateFlow(TreadmillState())
     override val state: StateFlow<TreadmillState> = _state.asStateFlow()
+
+    private val _buttons = MutableSharedFlow<Button>(extraBufferCapacity = 8)
+    override val buttons: SharedFlow<Button> = _buttons.asSharedFlow()
 
     private var targetKmh = 0f
     private var targetIncline = 0f
@@ -71,6 +77,11 @@ class SimulatedTreadmill(
     fun pressStop() {
         if (_state.value.phase != Phase.RUNNING) return
         stopBelt(Phase.PAUSED)
+    }
+
+    /** Simulates one of the console's buttons. */
+    fun press(button: Button) {
+        _buttons.tryEmit(button)
     }
 
     /** Simulates a board failure. */
