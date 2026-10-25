@@ -10,7 +10,8 @@ data class LaunchableApp(val packageName: String, val label: String, val icon: D
 
 /**
  * The apps the sand offers first, in this order, under the name the family knows them by:
- * the patched YouTube (Morphe) or else SmartTube is "YouTube", and either TikTok build is "TikTok".
+ * the patched YouTube (Morphe) or else SmartTube is "YouTube", either YouTube Music build is
+ * "YouTube Music", and either TikTok build is "TikTok". Video first, then music.
  */
 val FEATURED: List<Pair<String, String>> = listOf(
     "app.morphe.android.youtube" to "YouTube",
@@ -19,6 +20,9 @@ val FEATURED: List<Pair<String, String>> = listOf(
     "com.amazon.avod.thirdpartyclient" to "Prime Video",
     "com.zhiliaoapp.musically" to "TikTok",
     "com.ss.android.ugc.trill" to "TikTok",
+    "app.morphe.android.apps.youtube.music" to "YouTube Music",
+    "com.google.android.apps.youtube.music" to "YouTube Music",
+    "com.spotify.music" to "Spotify",
 )
 
 private val HIDDEN_PREFIXES = listOf("com.ifit.", "com.ergatta.")

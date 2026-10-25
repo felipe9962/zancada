@@ -46,6 +46,15 @@ class AppsTest {
     }
 
     @Test
+    fun `the music apps come after the video ones`() {
+        install("com.spotify.music", label = "Spotify")
+        install("app.morphe.android.apps.youtube.music", label = "YouTube Music")
+        install("com.netflix.mediaclient", label = "Netflix")
+
+        assertEquals(listOf("Netflix", "YouTube Music", "Spotify"), featuredApps(pm).map { it.label })
+    }
+
+    @Test
     fun `TikTok shows once even with both builds installed`() {
         install("com.zhiliaoapp.musically", label = "TikTok")
         install("com.ss.android.ugc.trill", label = "TikTok")

@@ -8,6 +8,7 @@ import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -279,9 +281,14 @@ private fun Sand(apps: List<LaunchableApp>, onOpenApp: (String) -> Unit, onAllAp
     ) {
         Text(stringResource(R.string.just_watching), style = MaterialTheme.typography.headlineMedium, color = Palette.Sea)
         Row(Modifier.fillMaxWidth().padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
-            apps.forEach { app -> AppTile(app, onClick = { onOpenApp(app.packageName) }) }
-            AllAppsTile(onAllApps)
-            Spacer(Modifier.weight(1f))
+            // The apps scroll sideways when there are more than fit, so the settings button keeps its place.
+            Row(
+                Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(28.dp),
+            ) {
+                apps.forEach { app -> AppTile(app, onClick = { onOpenApp(app.packageName) }) }
+                AllAppsTile(onAllApps)
+            }
             Button(
                 onClick = onSettings,
                 // Centred on the icons rather than on the labels under them.

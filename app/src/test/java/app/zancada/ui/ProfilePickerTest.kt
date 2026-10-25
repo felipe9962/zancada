@@ -1,6 +1,7 @@
 package app.zancada.ui
 
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -8,6 +9,7 @@ import androidx.compose.ui.test.onChildren
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import app.zancada.apps.LaunchableApp
 import app.zancada.data.Household
@@ -98,6 +100,19 @@ class ProfilePickerTest {
         composeRule.onNodeWithText("YouTube").performClick()
 
         assertEquals("org.smarttube.stable", opened)
+    }
+
+    @Test
+    @Config(qualifiers = "+w1280dp-h800dp-land-mdpi")
+    fun `with many apps the settings stay on screen and the last app scrolls into view`() {
+        var opened: String? = null
+        val apps = List(8) { LaunchableApp("app.example.$it", "App $it", icon = null) }
+        paint(householdWith(0), apps = apps, onOpenApp = { opened = it })
+
+        composeRule.onNodeWithText("Ajustes de Android").assertIsDisplayed()
+        composeRule.onNodeWithText("App 7").performScrollTo().performClick()
+
+        assertEquals("app.example.7", opened)
     }
 
     @Test
