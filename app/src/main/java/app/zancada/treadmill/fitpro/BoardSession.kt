@@ -111,6 +111,8 @@ class BoardSession(
 
     private suspend fun read(): Boolean {
         _state.value = BoardState(link = LinkState.CONNECTING)
+        // The board may have been power-cycled since: what it was last sent is read again below.
+        phaseSent = null
         val supported = mutableSetOf<Int>()
         val answered = transact(FitPro.unsubscribeAll(), SETUP_TIMEOUT_MS) {
             it is Frame.Ack && it.requestType == RequestType.UNSUBSCRIBE

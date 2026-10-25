@@ -366,6 +366,21 @@ class BoardSessionTest {
     }
 
     @Test
+    fun `a pause after reopening a board found at rest is not sent`() = runTest {
+        val (board, session) = opened()
+        assertTrue(session.run(kph = 3f, grade = 0f))
+        // Power-cycled: the board comes back at rest, so the RUNNING sent before no longer counts.
+        board.push(Feature.WORKOUT_STATE, BoardPhase.NONE.code.toFloat())
+        runCurrent()
+        assertTrue(session.open())
+        board.clearSent()
+
+        assertTrue(session.pause())
+        assertEquals(emptyList<Pair<Int, Float>>(), board.writes)
+        assertNull(session.state.value.fault)
+    }
+
+    @Test
     fun `a pause right after running is sent although the board has not reported it runs`() = runTest {
         val (board, session) = opened()
         board.slowToReport = Feature.WORKOUT_STATE
