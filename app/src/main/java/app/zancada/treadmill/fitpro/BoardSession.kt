@@ -90,8 +90,8 @@ class BoardSession(
     }
 
     /**
-     * Reads the board from scratch: features, subscriptions, then a belt left moving is paused
-     * and a session left open is closed. False when the board does not answer.
+     * Reads the board from scratch: features, subscriptions, then a belt left moving is paused,
+     * a session left open is closed and an idle lock is lifted. False when the board does not answer.
      */
     suspend fun open(): Boolean = opening.withLock { read() }
 
@@ -119,6 +119,7 @@ class BoardSession(
         }
         if (state.value.moving) control(Feature.WORKOUT_STATE, BoardPhase.PAUSED)
         if (state.value.phase in OPEN_SESSION) closeSession()
+        unlockIdle()
         _state.update { it.copy(link = LinkState.READY) }
         return true
     }
@@ -127,7 +128,7 @@ class BoardSession(
     suspend fun run(kph: Float, grade: Float): Boolean {
         if (!usable()) return false
         val generation = pauses.get()
-        return control(Feature.WORKOUT_STATE, BoardPhase.RUNNING) &&
+        return unlockIdle() && control(Feature.WORKOUT_STATE, BoardPhase.RUNNING) &&
             pauses.get() == generation && control(Feature.TARGET_KPH, clampKph(kph)) &&
             pauses.get() == generation && control(Feature.TARGET_GRADE, clampGrade(grade))
     }
@@ -173,6 +174,17 @@ class BoardSession(
     /** The wire is gone (unplugged, or the app is letting go of it). */
     fun disconnect(reason: String) {
         _state.update { it.copy(link = LinkState.OFFLINE, fault = it.fault ?: reason.takeIf { _ -> it.moving }) }
+    }
+
+    /**
+     * The board powers up locked in idle and refuses to run until told otherwise, which iFit did
+     * at every start. It only takes the unlock in idle, so a lock found with the key out waits for the run.
+     */
+    private suspend fun unlockIdle(): Boolean {
+        val values = state.value.values
+        val locked = values[Feature.IDLE_SYSTEM_MODE_LOCK].let { it != null && it != 0f }
+        if (!locked || values[Feature.SYSTEM_MODE] != SystemMode.IDLE.toFloat()) return true
+        return control(Feature.IDLE_SYSTEM_MODE_LOCK, 0f)
     }
 
     private suspend fun closeSession(): Boolean {
@@ -291,7 +303,7 @@ class BoardSession(
         private val REQUIRED = setOf(Feature.WORKOUT_STATE, Feature.RUNNING_TIME, Feature.TARGET_KPH)
 
         val SUBSCRIBED = listOf(
-            Feature.SYSTEM_MODE, Feature.WORKOUT_STATE, Feature.KEY_COOKED, Feature.TARGET_KPH,
+            Feature.SYSTEM_MODE, Feature.IDLE_SYSTEM_MODE_LOCK, Feature.WORKOUT_STATE, Feature.KEY_COOKED, Feature.TARGET_KPH,
             Feature.TARGET_GRADE, Feature.CURRENT_GRADE, Feature.RUNNING_TIME, Feature.RUNNING_DISTANCE,
             Feature.MIN_KPH, Feature.MAX_KPH, Feature.MIN_GRADE, Feature.MAX_GRADE,
             Feature.CONTROLLER_ERROR, Feature.PULSE, Feature.CURRENT_CALORIES, Feature.VOLUME_PERCENT,

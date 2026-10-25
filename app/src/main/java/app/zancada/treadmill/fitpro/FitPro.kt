@@ -6,6 +6,9 @@ import java.nio.ByteOrder
 /** Feature ids the console's board (FitPro2, "iFIT-LargeX") reads and writes. Values always travel as float32. */
 object Feature {
     const val SYSTEM_MODE = 102
+
+    /** 1 while the board refuses to leave idle; it powers up locked and iFit unlocked it at every start. */
+    const val IDLE_SYSTEM_MODE_LOCK = 103
     const val USER_WEIGHT_KG = 105
     const val KEY_COOKED = 109
     const val VOLUME_PERCENT = 111

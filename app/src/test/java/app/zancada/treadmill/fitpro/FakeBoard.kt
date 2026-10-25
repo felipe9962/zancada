@@ -28,6 +28,7 @@ class FakeBoard(initial: Map<Int, Float> = emptyMap()) : BoardLink {
         Feature.CURRENT_CALORIES to 0f,
         Feature.VOLUME_PERCENT to 30f,
         Feature.FAN_STATE to 0f,
+        Feature.IDLE_SYSTEM_MODE_LOCK to 0f,
     ).apply { putAll(initial) }
 
     /** Every request the session sent, in order. */
@@ -66,7 +67,9 @@ class FakeBoard(initial: Map<Int, Float> = emptyMap()) : BoardLink {
             }
             RequestType.WRITE -> {
                 val (feature, value) = writes.last()
-                if (feature == refuseWritesTo) return true.also { reply(error(RequestType.WRITE, 7)) }
+                if (feature == refuseWritesTo || startsLocked(feature, value)) {
+                    return true.also { reply(error(RequestType.WRITE, 7)) }
+                }
                 reply(ack(RequestType.WRITE))
                 push(feature, value)
                 // The incline motor is instant here.
@@ -109,6 +112,11 @@ class FakeBoard(initial: Map<Int, Float> = emptyMap()) : BoardLink {
     }
 
     fun clearSent() = sent.clear()
+
+    /** Fresh from a power cycle the board is locked in idle, and refuses to run until unlocked. */
+    private fun startsLocked(feature: Int, value: Float) =
+        feature == Feature.WORKOUT_STATE && value == BoardPhase.RUNNING.code.toFloat() &&
+            values[Feature.IDLE_SYSTEM_MODE_LOCK] == 1f
 
     private fun reply(frame: ByteArray) = session.receive(frame)
 

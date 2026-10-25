@@ -57,6 +57,34 @@ class BoardSessionTest {
     }
 
     @Test
+    fun `open unlocks a board that powered up locked, the way iFit did`() = runTest {
+        val (board, session) = connect(Feature.IDLE_SYSTEM_MODE_LOCK to 1f)
+
+        assertTrue(session.open())
+        assertEquals(listOf(Feature.IDLE_SYSTEM_MODE_LOCK to 0f), board.writes)
+        assertTrue(session.run(kph = 3f, grade = 0f))
+        assertEquals(BoardPhase.RUNNING, session.state.value.phase)
+    }
+
+    @Test
+    fun `a board locked with the safety key out is unlocked when the run starts`() = runTest {
+        val (board, session) = connect(Feature.SYSTEM_MODE to 2f, Feature.IDLE_SYSTEM_MODE_LOCK to 1f)
+        assertTrue(session.open())
+        assertTrue(board.writes.isEmpty())
+        board.push(Feature.SYSTEM_MODE, 1f)
+        runCurrent()
+
+        assertTrue(session.run(kph = 3f, grade = 1f))
+        assertEquals(
+            listOf(
+                Feature.IDLE_SYSTEM_MODE_LOCK to 0f, Feature.WORKOUT_STATE to 3f,
+                Feature.TARGET_KPH to 3f, Feature.TARGET_GRADE to 1f,
+            ),
+            board.writes,
+        )
+    }
+
+    @Test
     fun `ensureOpen leaves a ready board alone`() = runTest {
         val (board, session) = opened()
         board.clearSent()
