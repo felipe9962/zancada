@@ -57,10 +57,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.zancada.R
+import app.zancada.apps.LaunchableApp
 import app.zancada.data.Household
 import app.zancada.data.Profile
 import app.zancada.data.ProfileCard
-import app.zancada.ui.apps.LaunchableApp
+import app.zancada.ui.apps.AllAppsTile
+import app.zancada.ui.apps.AppTile
+import app.zancada.ui.apps.AppTileSize
 import app.zancada.ui.components.Awning
 import app.zancada.ui.components.ProfileDisc
 import app.zancada.ui.components.WeekAwning
@@ -94,7 +97,7 @@ fun ProfilePicker(
 ) {
     Column(Modifier.fillMaxSize()) {
         Sea(household, onProfileTap, onProfileLongPress, onGuest, onNewProfile, Modifier.weight(1f))
-        Sand(onSettings)
+        Sand(apps, onOpenApp, onAllApps, onSettings)
     }
 }
 
@@ -265,7 +268,7 @@ private fun Name(name: String) {
 }
 
 @Composable
-private fun Sand(onSettings: () -> Unit) {
+private fun Sand(apps: List<LaunchableApp>, onOpenApp: (String) -> Unit, onAllApps: () -> Unit, onSettings: () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -275,11 +278,14 @@ private fun Sand(onSettings: () -> Unit) {
             .padding(start = SideMargin, end = SideMargin, top = 30.dp),
     ) {
         Text(stringResource(R.string.just_watching), style = MaterialTheme.typography.headlineMedium, color = Palette.Sea)
-        Row(Modifier.fillMaxWidth().padding(top = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+            apps.forEach { app -> AppTile(app, onClick = { onOpenApp(app.packageName) }) }
+            AllAppsTile(onAllApps)
             Spacer(Modifier.weight(1f))
             Button(
                 onClick = onSettings,
-                modifier = Modifier.height(64.dp),
+                // Centred on the icons rather than on the labels under them.
+                modifier = Modifier.padding(top = (AppTileSize - 64.dp) / 2).height(64.dp),
                 shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(containerColor = Palette.Sea, contentColor = Palette.Sand),
                 contentPadding = PaddingValues(horizontal = 28.dp),

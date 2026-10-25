@@ -65,6 +65,14 @@ class ZancadaViewModelTest {
     }
 
     @Test
+    fun `back from all apps returns to the picker`() {
+        viewModel.navigate(Screen.AllApps)
+
+        assertTrue(viewModel.back())
+        assertEquals(Screen.Picker, viewModel.screen.value)
+    }
+
+    @Test
     fun `refreshing loads the household`() = runTest {
         repository.createProfile("Ana", "🐬", "CORAL", maxKmh = null)
 

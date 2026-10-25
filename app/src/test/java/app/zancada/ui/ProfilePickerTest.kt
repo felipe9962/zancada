@@ -7,13 +7,16 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onChildren
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import app.zancada.apps.LaunchableApp
 import app.zancada.data.Household
 import app.zancada.data.Profile
 import app.zancada.data.ProfileCard
 import app.zancada.progress.levelFor
 import app.zancada.ui.picker.ProfilePicker
 import app.zancada.ui.theme.ZancadaTheme
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -23,7 +26,7 @@ import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "+es")
-class PickerTest {
+class ProfilePickerTest {
     @get:Rule
     val composeRule = createComposeRule()
 
@@ -40,17 +43,22 @@ class PickerTest {
         weekDays = emptySet(),
     )
 
-    private fun paint(household: Household) = composeRule.setContent {
+    private fun paint(
+        household: Household,
+        apps: List<LaunchableApp> = emptyList(),
+        onOpenApp: (String) -> Unit = {},
+        onAllApps: () -> Unit = {},
+    ) = composeRule.setContent {
         ZancadaTheme {
             ProfilePicker(
                 household = household,
-                apps = emptyList(),
+                apps = apps,
                 onProfileTap = {},
                 onProfileLongPress = {},
                 onGuest = {},
                 onNewProfile = {},
-                onOpenApp = {},
-                onAllApps = {},
+                onOpenApp = onOpenApp,
+                onAllApps = onAllApps,
                 onSettings = {},
             )
         }
@@ -80,6 +88,26 @@ class PickerTest {
         paint(householdWith(0))
         composeRule.onNodeWithText("Invitado").assertExists()
         composeRule.onNodeWithText("Nuevo perfil").assertExists()
+    }
+
+    @Test
+    fun `the sand opens a featured app by its package`() {
+        var opened: String? = null
+        paint(householdWith(0), apps = listOf(LaunchableApp("org.smarttube.stable", "YouTube", icon = null)), onOpenApp = { opened = it })
+
+        composeRule.onNodeWithText("YouTube").performClick()
+
+        assertEquals("org.smarttube.stable", opened)
+    }
+
+    @Test
+    fun `all apps is there even with no featured app installed`() {
+        var allApps = false
+        paint(householdWith(0), onAllApps = { allApps = true })
+
+        composeRule.onNodeWithText("Todas las apps").performClick()
+
+        assertTrue(allApps)
     }
 
     @Test

@@ -1,6 +1,8 @@
 package app.zancada.ui
 
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -8,13 +10,23 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.zancada.apps.LaunchableApp
+import app.zancada.apps.allApps
+import app.zancada.apps.featuredApps
+import app.zancada.ui.apps.AllApps
 import app.zancada.ui.picker.ProfilePicker
 import app.zancada.ui.theme.Palette
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Shows the current screen and routes system Back through the view model's back stack. */
 @Composable
@@ -22,26 +34,54 @@ fun ZancadaRoot(viewModel: ZancadaViewModel) {
     val screen by viewModel.screen.collectAsStateWithLifecycle()
     val household by viewModel.household.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    var resumes by remember { mutableIntStateOf(0) }
 
-    // Someone may have trained, or the day may have changed, while another app was in front.
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshHousehold() }
+    // Someone may have trained, the day may have changed, or apps may have come and gone
+    // while another app was in front.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        viewModel.refreshHousehold()
+        resumes++
+    }
     BackHandler(enabled = screen != Screen.Picker) { viewModel.back() }
 
+    val openApp = { packageName: String -> context.openApp(packageName) }
     when (screen) {
-        Screen.Picker -> household?.let {
-            ProfilePicker(
-                household = it,
-                apps = emptyList(),
-                onProfileTap = { id -> viewModel.navigate(Screen.Home(id)) },
-                onProfileLongPress = { profile -> viewModel.navigate(Screen.Editor(profile)) },
-                onGuest = { viewModel.navigate(Screen.Home(profileId = null)) },
-                onNewProfile = { viewModel.navigate(Screen.Editor(profile = null)) },
-                onOpenApp = {},
-                onAllApps = { viewModel.navigate(Screen.AllApps) },
-                onSettings = { context.startActivity(Intent(Settings.ACTION_SETTINGS)) },
-            )
-        } ?: Box(Modifier.fillMaxSize().background(Palette.Sea))
+        Screen.Picker -> {
+            val featured = rememberApps(resumes) { featuredApps(it) }
+            household?.let {
+                ProfilePicker(
+                    household = it,
+                    apps = featured,
+                    onProfileTap = { id -> viewModel.navigate(Screen.Home(id)) },
+                    onProfileLongPress = { profile -> viewModel.navigate(Screen.Editor(profile)) },
+                    onGuest = { viewModel.navigate(Screen.Home(profileId = null)) },
+                    onNewProfile = { viewModel.navigate(Screen.Editor(profile = null)) },
+                    onOpenApp = openApp,
+                    onAllApps = { viewModel.navigate(Screen.AllApps) },
+                    onSettings = { context.startActivity(Intent(Settings.ACTION_SETTINGS)) },
+                )
+            } ?: Box(Modifier.fillMaxSize().background(Palette.Sea))
+        }
+        Screen.AllApps -> {
+            val apps = rememberApps(resumes) { allApps(it, context.packageName) }
+            AllApps(apps, onOpenApp = openApp, onBack = { viewModel.back() })
+        }
         // The remaining screens arrive in later tasks.
         else -> Box(Modifier.fillMaxSize().background(Palette.Sea))
     }
+}
+
+/** Installed apps, read off the main thread: loading every icon takes a moment. */
+@Composable
+private fun rememberApps(refresh: Int, load: (PackageManager) -> List<LaunchableApp>): List<LaunchableApp> {
+    val packageManager = LocalContext.current.packageManager
+    val apps by produceState(emptyList(), packageManager, refresh) {
+        value = withContext(Dispatchers.IO) { load(packageManager) }
+    }
+    return apps
+}
+
+/** Does nothing when the app was uninstalled since its tile was drawn. */
+private fun Context.openApp(packageName: String) {
+    packageManager.getLaunchIntentForPackage(packageName)?.let(::startActivity)
 }

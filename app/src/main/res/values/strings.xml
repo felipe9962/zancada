@@ -17,6 +17,8 @@
     <string name="action_train">Train</string>
     <string name="action_edit_profile">Edit profile</string>
     <string name="just_watching">Just watching?</string>
+    <string name="all_apps">All apps</string>
+    <string name="action_back">Back</string>
     <string name="android_settings">Android settings</string>
 
     <string name="intensity_green">Easy going</string>
