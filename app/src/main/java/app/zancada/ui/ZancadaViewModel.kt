@@ -7,6 +7,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import app.zancada.ZancadaApp
 import app.zancada.data.Household
+import app.zancada.data.Profile
 import app.zancada.data.Repository
 import app.zancada.programs.Program
 import app.zancada.treadmill.Treadmill
@@ -47,6 +48,37 @@ class ZancadaViewModel(
 
     fun refreshHousehold() {
         viewModelScope.launch { _household.value = repository.household() }
+    }
+
+    /** Creates a profile when [existing] is null, otherwise updates it, then returns to the picker. */
+    fun saveProfile(existing: Profile?, name: String, animal: String, color: String, maxKmh: Float?) {
+        viewModelScope.launch {
+            if (existing == null) {
+                repository.createProfile(name, animal, color, maxKmh)
+            } else {
+                repository.updateProfile(existing.copy(name = name, animal = animal, color = color, maxKmh = maxKmh))
+            }
+            returnToPicker()
+        }
+    }
+
+    /** Deletes the profile and its workouts, then returns to the picker. */
+    fun deleteProfile(profile: Profile) {
+        viewModelScope.launch {
+            repository.deleteProfile(profile.id)
+            returnToPicker()
+        }
+    }
+
+    suspend fun countSessions(profileId: Long): Int = repository.countSessions(profileId)
+
+    /** Loads first and switches after, so the picker never shows the household as it was. */
+    private suspend fun returnToPicker() {
+        val household = repository.household()
+        backStack.clear()
+        backStack.addLast(Screen.Picker)
+        _screen.value = Screen.Picker
+        _household.value = household
     }
 
     companion object {

@@ -21,6 +21,35 @@
     <string name="action_back">Back</string>
     <string name="android_settings">Android settings</string>
 
+    <string name="profile_edit">Edit profile</string>
+    <string name="field_name">Name</string>
+    <string name="name_hint">Name or nickname</string>
+    <string name="name_length">%1$d/%2$d</string>
+    <string name="field_animal">Animal</string>
+    <string name="field_color">Color</string>
+    <string name="color_sun">Sun</string>
+    <string name="color_coral">Coral</string>
+    <string name="color_seaweed">Seaweed</string>
+    <string name="color_foam">Foam</string>
+    <string name="color_shallows">Shallows</string>
+    <string name="color_bougainvillea">Bougainvillea</string>
+    <string name="speed_limit">Top speed</string>
+    <string name="speed_limit_none">No limit</string>
+    <string name="speed_limit_kmh">%1$d km/h</string>
+    <string name="speed_limit_lower">Lower the limit</string>
+    <string name="speed_limit_raise">Raise the limit</string>
+    <string name="speed_limit_hint">The fastest the belt will go on this profile.</string>
+    <string name="action_save">Save</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_delete_profile">Delete profile</string>
+    <string name="delete_profile_title">Delete %1$s?</string>
+    <plurals name="delete_profile_sessions">
+        <item quantity="one">Their %d workout will be deleted too. This can\'t be undone.</item>
+        <item quantity="other">Their %d workouts will be deleted too. This can\'t be undone.</item>
+    </plurals>
+    <string name="delete_profile_no_sessions">They have no workouts yet. This can\'t be undone.</string>
+
     <string name="intensity_green">Easy going</string>
     <string name="intensity_yellow">Moderate</string>
     <string name="intensity_red">Hard</string>

@@ -24,6 +24,7 @@ import app.zancada.apps.allApps
 import app.zancada.apps.featuredApps
 import app.zancada.ui.apps.AllApps
 import app.zancada.ui.picker.ProfilePicker
+import app.zancada.ui.profile.ProfileEditor
 import app.zancada.ui.theme.Palette
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -45,7 +46,7 @@ fun ZancadaRoot(viewModel: ZancadaViewModel) {
     BackHandler(enabled = screen != Screen.Picker) { viewModel.back() }
 
     val openApp = { packageName: String -> context.openApp(packageName) }
-    when (screen) {
+    when (val current = screen) {
         Screen.Picker -> {
             val featured = rememberApps(resumes) { featuredApps(it) }
             household?.let {
@@ -65,6 +66,20 @@ fun ZancadaRoot(viewModel: ZancadaViewModel) {
         Screen.AllApps -> {
             val apps = rememberApps(resumes) { allApps(it, context.packageName) }
             AllApps(apps, onOpenApp = openApp, onBack = { viewModel.back() })
+        }
+        is Screen.Editor -> {
+            val profile = current.profile
+            val sessions by produceState(0, profile?.id) {
+                value = profile?.let { viewModel.countSessions(it.id) } ?: 0
+            }
+            ProfileEditor(
+                initial = profile,
+                sessions = sessions,
+                others = household?.cards.orEmpty().map { it.profile }.filter { it.id != profile?.id },
+                onSave = { name, animal, color, maxKmh -> viewModel.saveProfile(profile, name, animal, color, maxKmh) },
+                onDelete = { profile?.let(viewModel::deleteProfile) },
+                onCancel = { viewModel.back() },
+            )
         }
         // The remaining screens arrive in later tasks.
         else -> Box(Modifier.fillMaxSize().background(Palette.Sea))

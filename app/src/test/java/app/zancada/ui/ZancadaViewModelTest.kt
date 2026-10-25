@@ -73,6 +73,52 @@ class ZancadaViewModelTest {
     }
 
     @Test
+    fun `saving a new profile adds it and returns to the picker`() = runTest {
+        viewModel.navigate(Screen.Editor(profile = null))
+
+        viewModel.saveProfile(existing = null, name = "Bea", animal = "🐙", color = "SEAWEED", maxKmh = null)
+        val household = withContext(Dispatchers.Default) {
+            withTimeout(5_000) { viewModel.household.filterNotNull().first() }
+        }
+
+        assertEquals(listOf("Bea"), household.cards.map { it.profile.name })
+        assertEquals(Screen.Picker, viewModel.screen.value)
+    }
+
+    @Test
+    fun `saving an edited profile keeps its id`() = runTest {
+        val id = repository.createProfile("Ana", "🐬", "CORAL", maxKmh = null)
+        val ana = repository.household().cards.single().profile
+        viewModel.navigate(Screen.Editor(ana))
+
+        viewModel.saveProfile(existing = ana, name = "Anita", animal = "🐬", color = "CORAL", maxKmh = 9f)
+        val household = withContext(Dispatchers.Default) {
+            withTimeout(5_000) { viewModel.household.filterNotNull().first() }
+        }
+
+        val edited = household.cards.single().profile
+        assertEquals(id, edited.id)
+        assertEquals("Anita", edited.name)
+        assertEquals(9f, edited.maxKmh)
+        assertEquals(Screen.Picker, viewModel.screen.value)
+    }
+
+    @Test
+    fun `deleting a profile removes it and returns to the picker`() = runTest {
+        repository.createProfile("Ana", "🐬", "CORAL", maxKmh = null)
+        val ana = repository.household().cards.single().profile
+        viewModel.navigate(Screen.Editor(ana))
+
+        viewModel.deleteProfile(ana)
+        val household = withContext(Dispatchers.Default) {
+            withTimeout(5_000) { viewModel.household.filterNotNull().first() }
+        }
+
+        assertTrue(household.cards.isEmpty())
+        assertEquals(Screen.Picker, viewModel.screen.value)
+    }
+
+    @Test
     fun `refreshing loads the household`() = runTest {
         repository.createProfile("Ana", "🐬", "CORAL", maxKmh = null)
 

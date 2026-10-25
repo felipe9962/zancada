@@ -20,6 +20,36 @@
     <string name="action_back">Atrás</string>
     <string name="android_settings">Ajustes de Android</string>
 
+    <string name="profile_edit">Editar perfil</string>
+    <string name="field_name">Nombre</string>
+    <string name="name_hint">Nombre o mote</string>
+    <string name="name_length">%1$d/%2$d</string>
+    <string name="field_animal">Animal</string>
+    <string name="field_color">Color</string>
+    <string name="color_sun">Sol</string>
+    <string name="color_coral">Coral</string>
+    <string name="color_seaweed">Alga</string>
+    <string name="color_foam">Espuma</string>
+    <string name="color_shallows">Aguas claras</string>
+    <string name="color_bougainvillea">Buganvilla</string>
+    <string name="speed_limit">Tope de velocidad</string>
+    <string name="speed_limit_none">Sin tope</string>
+    <string name="speed_limit_kmh">%1$d km/h</string>
+    <string name="speed_limit_lower">Bajar tope</string>
+    <string name="speed_limit_raise">Subir tope</string>
+    <string name="speed_limit_hint">Lo más rápido que irá la cinta con este perfil.</string>
+    <string name="action_save">Guardar</string>
+    <string name="action_cancel">Cancelar</string>
+    <string name="action_delete">Borrar</string>
+    <string name="action_delete_profile">Borrar perfil</string>
+    <string name="delete_profile_title">¿Borrar a %1$s?</string>
+    <plurals name="delete_profile_sessions">
+        <item quantity="one">Se borrará su entreno. No se puede deshacer.</item>
+        <item quantity="many">Se borrarán sus %d entrenos. No se puede deshacer.</item>
+        <item quantity="other">Se borrarán sus %d entrenos. No se puede deshacer.</item>
+    </plurals>
+    <string name="delete_profile_no_sessions">Todavía no tiene entrenos. No se puede deshacer.</string>
+
     <string name="intensity_green">Suave</string>
     <string name="intensity_yellow">Moderado</string>
     <string name="intensity_red">Intenso</string>
