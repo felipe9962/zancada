@@ -10,9 +10,10 @@ data class LaunchableApp(val packageName: String, val label: String, val icon: D
 
 /**
  * The apps the sand offers first, in this order, under the name the family knows them by:
- * SmartTube is "YouTube" here, and either TikTok build is "TikTok".
+ * the patched YouTube (Morphe) or else SmartTube is "YouTube", and either TikTok build is "TikTok".
  */
 val FEATURED: List<Pair<String, String>> = listOf(
+    "app.morphe.android.youtube" to "YouTube",
     "org.smarttube.stable" to "YouTube",
     "com.netflix.mediaclient" to "Netflix",
     "com.amazon.avod.thirdpartyclient" to "Prime Video",

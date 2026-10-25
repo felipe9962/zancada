@@ -38,6 +38,14 @@ class AppsTest {
     }
 
     @Test
+    fun `YouTube opens the patched build when it is installed, and SmartTube otherwise`() {
+        install("org.smarttube.stable", label = "SmartTube")
+        install("app.morphe.android.youtube", label = "YouTube")
+
+        assertEquals(listOf("app.morphe.android.youtube"), featuredApps(pm).map { it.packageName })
+    }
+
+    @Test
     fun `TikTok shows once even with both builds installed`() {
         install("com.zhiliaoapp.musically", label = "TikTok")
         install("com.ss.android.ugc.trill", label = "TikTok")
