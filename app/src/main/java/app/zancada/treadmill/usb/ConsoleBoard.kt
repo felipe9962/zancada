@@ -77,20 +77,37 @@ class ConsoleBoard(private val context: Context, private val scope: CoroutineSco
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            val device = intent.getParcelableExtra(UsbManager.EXTRA_DEVICE, UsbDevice::class.java)
-            if (device != null && (device.vendorId != UsbBoardTransport.VENDOR_ID || device.productId != UsbBoardTransport.PRODUCT_ID)) return
-            when (intent.action) {
-                ACTION_PERMISSION, UsbManager.ACTION_USB_DEVICE_ATTACHED -> scope.launch { ensureOpen() }
-                UsbManager.ACTION_USB_DEVICE_DETACHED -> {
+            when (usbEventOf(intent)) {
+                UsbEvent.CONNECT -> scope.launch { ensureOpen() }
+                // The next workout asks again; asking now would bring the dialog straight back.
+                UsbEvent.REFUSED -> Log.i(TAG, "permission to use the board refused")
+                UsbEvent.UNPLUGGED -> {
                     transport.close()
                     session.disconnect("the board was unplugged")
                 }
+                null -> Unit
             }
         }
     }
 
-    private companion object {
-        const val TAG = "FitPro"
-        const val ACTION_PERMISSION = "app.zancada.USB_PERMISSION"
+    companion object {
+        private const val TAG = "FitPro"
+        internal const val ACTION_PERMISSION = "app.zancada.USB_PERMISSION"
+    }
+}
+
+/** What a USB broadcast means for the board. */
+internal enum class UsbEvent { CONNECT, REFUSED, UNPLUGGED }
+
+/** Null for a broadcast about another device, or one that changes nothing for the board. */
+internal fun usbEventOf(intent: Intent): UsbEvent? {
+    val device = intent.getParcelableExtra(UsbManager.EXTRA_DEVICE, UsbDevice::class.java)
+    if (device != null && (device.vendorId != UsbBoardTransport.VENDOR_ID || device.productId != UsbBoardTransport.PRODUCT_ID)) return null
+    return when (intent.action) {
+        ConsoleBoard.ACTION_PERMISSION ->
+            if (intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)) UsbEvent.CONNECT else UsbEvent.REFUSED
+        UsbManager.ACTION_USB_DEVICE_ATTACHED -> UsbEvent.CONNECT
+        UsbManager.ACTION_USB_DEVICE_DETACHED -> UsbEvent.UNPLUGGED
+        else -> null
     }
 }
