@@ -4,6 +4,9 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.zancada.data.Repository
 import app.zancada.data.ZancadaDatabase
+import app.zancada.programs.Program
+import app.zancada.programs.Segment
+import app.zancada.treadmill.Phase
 import app.zancada.treadmill.SimulatedTreadmill
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -19,6 +22,8 @@ import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -176,4 +181,96 @@ class ZancadaViewModelTest {
 
         assertTrue(first === viewModel.treadmill)
     }
+
+    @Test
+    fun `back during a workout stays on it`() = runTest {
+        startAndWait(profileId = null)
+        advanceTimeBy(5_000)
+
+        assertTrue(viewModel.back())
+        assertEquals(Screen.Workout, viewModel.screen.value)
+        assertEquals(Phase.RUNNING, viewModel.treadmill!!.state.value.phase)
+    }
+
+    @Test
+    fun `back during a workout hints at stop for three seconds`() = runTest {
+        startAndWait(profileId = null)
+        advanceTimeBy(5_000)
+
+        viewModel.back()
+        assertTrue(viewModel.stopHint.value)
+        advanceTimeBy(2_900)
+        assertTrue(viewModel.stopHint.value)
+        advanceTimeBy(200)
+        assertFalse(viewModel.stopHint.value)
+    }
+
+    @Test
+    fun `a guest workout saves nothing`() = runTest {
+        startAndWait(profileId = null)
+        advanceTimeBy(70_000)
+
+        viewModel.finishWorkout()
+        val results = awaitResults()
+
+        assertNull(results.profileId)
+        assertNull(results.saved)
+        assertEquals(0, countSessions())
+    }
+
+    @Test
+    fun `a profile workout is saved`() = runTest {
+        val id = repository.createProfile("Ana", "🐬", "CORAL", maxKmh = null)
+        startAndWait(profileId = id)
+        advanceTimeBy(70_000)
+
+        viewModel.finishWorkout()
+        val results = awaitResults()
+
+        assertEquals(id, results.profileId)
+        assertNotNull(results.saved)
+        assertTrue(results.summary.seconds >= 60)
+        assertEquals(1, countSessions())
+        assertNull(viewModel.player)
+        assertNull(viewModel.treadmill)
+    }
+
+    @Test
+    fun `the end of a program shows the results`() = runTest {
+        startAndWait(profileId = null, program = Program("beach", listOf(Segment(90, 4f, 0f))))
+        advanceTimeBy(95_000)
+
+        val results = awaitResults()
+
+        assertEquals("beach", results.summary.programId)
+        assertNull(viewModel.player)
+    }
+
+    @Test
+    fun `results go back to the profile home`() = runTest {
+        val id = repository.createProfile("Ana", "🐬", "CORAL", maxKmh = null)
+        viewModel.navigate(Screen.Home(id))
+        startAndWait(profileId = id)
+        advanceTimeBy(70_000)
+
+        viewModel.finishWorkout()
+        awaitResults()
+
+        assertTrue(viewModel.back())
+        assertEquals(Screen.Home(id), viewModel.screen.value)
+    }
+
+    private suspend fun startAndWait(profileId: Long?, program: Program? = null) {
+        viewModel.startWorkout(profileId, program)
+        withContext(Dispatchers.Default) {
+            withTimeout(5_000) { viewModel.screen.first { it == Screen.Workout } }
+        }
+    }
+
+    private suspend fun awaitResults(): Screen.Results = withContext(Dispatchers.Default) {
+        withTimeout(5_000) { viewModel.screen.first { it is Screen.Results } as Screen.Results }
+    }
+
+    private fun countSessions(): Int =
+        db.openHelper.readableDatabase.query("SELECT COUNT(*) FROM sessions").use { it.moveToFirst(); it.getInt(0) }
 }

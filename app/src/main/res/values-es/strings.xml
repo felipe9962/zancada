@@ -82,4 +82,23 @@
     <string name="today">Hoy</string>
     <string name="yesterday">Ayer</string>
     <string name="session_line">%1$s · %2$s · %3$s</string>
+
+    <string name="action_resume">Reanudar</string>
+    <string name="action_finish">Terminar</string>
+    <string name="pause_user">Has parado</string>
+    <string name="pause_board">Parada con el botón de la cinta</string>
+    <string name="pause_time_limit">Llevas 3 horas: toca descansar</string>
+    <string name="simulation_chip">Simulación: la cinta no se mueve</string>
+    <string name="guide_set">Pon %1$s km/h y %2$s %%</string>
+    <string name="notice_in">En %1$d s: %2$s km/h · %3$s %%</string>
+    <string name="stop_hint">Para parar, pulsa STOP</string>
+    <string name="speed_down">Más despacio</string>
+    <string name="speed_up">Más rápido</string>
+    <string name="incline_down">Menos pendiente</string>
+    <string name="incline_up">Más pendiente</string>
+    <string name="workout_segment">Tramo %1$d de %2$d</string>
+    <string name="workout_total_left">Quedan %1$s</string>
+    <string name="workout_next">Luego, %1$s km/h y %2$s %% en %3$s</string>
+    <string name="workout_last_segment">Último tramo</string>
+    <string name="route_description">Perfil del recorrido</string>
 </resources>

@@ -27,6 +27,7 @@ import app.zancada.ui.home.ProfileHome
 import app.zancada.ui.picker.ProfilePicker
 import app.zancada.ui.profile.ProfileEditor
 import app.zancada.ui.theme.Palette
+import app.zancada.ui.workout.WorkoutScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.withContext
@@ -101,6 +102,29 @@ fun ZancadaRoot(viewModel: ZancadaViewModel) {
                     onProgram = { viewModel.startWorkout(profileId, it) },
                     onProgress = { profileId?.let { viewModel.navigate(Screen.History(it)) } },
                     onBack = { viewModel.back() },
+                )
+            }
+        }
+        Screen.Workout -> {
+            val workout = viewModel.player
+            val belt = viewModel.treadmill
+            if (workout == null || belt == null) {
+                // The workout has just ended; its results are on their way.
+                Box(Modifier.fillMaxSize().background(Palette.Sea))
+            } else {
+                KeepScreenOn()
+                val state by workout.state.collectAsStateWithLifecycle()
+                val stopHint by viewModel.stopHint.collectAsStateWithLifecycle()
+                WorkoutScreen(
+                    state = state,
+                    program = workout.program,
+                    kind = belt.kind,
+                    stopHint = stopHint,
+                    onStop = workout::pause,
+                    onResume = workout::resume,
+                    onFinish = viewModel::finishWorkout,
+                    onKmh = workout::adjustKmh,
+                    onIncline = workout::adjustIncline,
                 )
             }
         }

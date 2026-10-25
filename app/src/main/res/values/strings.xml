@@ -81,4 +81,30 @@
     <string name="today">Today</string>
     <string name="yesterday">Yesterday</string>
     <string name="session_line">%1$s · %2$s · %3$s</string>
+
+    <string name="stop" translatable="false">STOP</string>
+    <string name="unit_kmh" translatable="false">km/h</string>
+    <string name="unit_percent" translatable="false">%</string>
+    <string name="distance" translatable="false">%1$s km</string>
+    <string name="distance_estimated" translatable="false">≈ %1$s km</string>
+    <string name="pause_totals" translatable="false">%1$s · %2$s</string>
+    <string name="workout_stage" translatable="false">%1$s · %2$s</string>
+    <string name="action_resume">Resume</string>
+    <string name="action_finish">Finish</string>
+    <string name="pause_user">You stopped</string>
+    <string name="pause_board">Stopped with the treadmill\'s button</string>
+    <string name="pause_time_limit">3 hours in: time to rest</string>
+    <string name="simulation_chip">Simulation: the belt doesn\'t move</string>
+    <string name="guide_set">Set %1$s km/h and %2$s %%</string>
+    <string name="notice_in">In %1$d s: %2$s km/h · %3$s %%</string>
+    <string name="stop_hint">To stop, press STOP</string>
+    <string name="speed_down">Slower</string>
+    <string name="speed_up">Faster</string>
+    <string name="incline_down">Less incline</string>
+    <string name="incline_up">More incline</string>
+    <string name="workout_segment">Stage %1$d of %2$d</string>
+    <string name="workout_total_left">%1$s left</string>
+    <string name="workout_next">Next: %1$s km/h and %2$s %% in %3$s</string>
+    <string name="workout_last_segment">Last stage</string>
+    <string name="route_description">Route profile</string>
 </resources>

@@ -12,16 +12,21 @@ import app.zancada.data.Repository
 import app.zancada.data.Session
 import app.zancada.programs.Caps
 import app.zancada.programs.Program
+import app.zancada.treadmill.Phase
 import app.zancada.treadmill.Treadmill
 import app.zancada.workout.WorkoutPlayer
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import java.time.Clock
@@ -52,6 +57,12 @@ class ZancadaViewModel(
     /** Owns the belt and the player, so ending a workout stops everything it started. */
     private var workoutScope: CoroutineScope? = null
 
+    private val _stopHint = MutableStateFlow(false)
+
+    /** True for a moment after Back is pressed while the belt runs. */
+    val stopHint: StateFlow<Boolean> = _stopHint.asStateFlow()
+    private var stopHintJob: Job? = null
+
     fun navigate(screen: Screen) {
         backStack.addLast(screen)
         _screen.value = screen
@@ -59,6 +70,11 @@ class ZancadaViewModel(
 
     /** @return false on the picker, where there is nothing to go back to. */
     fun back(): Boolean {
+        // A workout ends only with STOP and Finish; Back must not leave the belt running unseen.
+        if (_screen.value == Screen.Workout) {
+            if (treadmill?.state?.value?.phase == Phase.RUNNING) showStopHint()
+            return true
+        }
         if (backStack.size <= 1) return false
         backStack.removeLast()
         _screen.value = backStack.last()
@@ -98,19 +114,21 @@ class ZancadaViewModel(
     /**
      * Starts [program] for the profile, or for a guest when [profileId] is null, and shows the
      * workout. A quick start when [program] is null. Ignored while a workout is in progress.
+     * However the workout ends, its results replace it, saved under the profile.
      */
     fun startWorkout(profileId: Long?, program: Program?) {
         if (workoutScope != null) return
         val scope = CoroutineScope(viewModelScope.coroutineContext + SupervisorJob(viewModelScope.coroutineContext.job))
         workoutScope = scope
-        scope.launch {
+        // Outside the workout's scope, so ending the workout cannot cancel saving it.
+        viewModelScope.launch {
             // Read from the database rather than the screen, so a cap saved a moment ago applies.
             val profile = profileId?.let { repository.profile(it) }
             if (profileId != null && profile == null) {
                 // Deleted from another screen in the meantime.
                 workoutScope = null
                 scope.cancel()
-                viewModelScope.launch { returnToPicker() }
+                returnToPicker()
                 return@launch
             }
             val belt = createTreadmill(scope)
@@ -120,6 +138,32 @@ class ZancadaViewModel(
             player = workout
             workout.begin()
             navigate(Screen.Workout)
+
+            val summary = workout.state.mapNotNull { it.summary }.first()
+            val saved = profileId?.let { repository.saveSession(it, summary) }
+            treadmill = null
+            player = null
+            workoutScope = null
+            scope.cancel()
+            stopHintJob?.cancel()
+            _stopHint.value = false
+            // Back from the results returns to where the workout started, not to the workout.
+            backStack.remove(Screen.Workout)
+            navigate(Screen.Results(summary, saved, profileId))
+        }
+    }
+
+    /** Ends the workout in progress; its results follow. */
+    fun finishWorkout() {
+        player?.finish()
+    }
+
+    private fun showStopHint() {
+        stopHintJob?.cancel()
+        _stopHint.value = true
+        stopHintJob = viewModelScope.launch {
+            delay(STOP_HINT_MS)
+            _stopHint.value = false
         }
     }
 
@@ -134,6 +178,7 @@ class ZancadaViewModel(
 
     companion object {
         private const val RECENT_SESSIONS = 3
+        private const val STOP_HINT_MS = 3_000L
 
         fun factory(app: ZancadaApp): ViewModelProvider.Factory = viewModelFactory {
             initializer { ZancadaViewModel(app.repository, app.programs, app.createTreadmill, Clock.systemDefaultZone()) }

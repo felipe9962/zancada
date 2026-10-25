@@ -41,7 +41,8 @@ data class WorkoutState(
  */
 class WorkoutPlayer(
     private val treadmill: Treadmill,
-    private val program: Program?,
+    /** Null for a quick start. */
+    val program: Program?,
     private val caps: Caps,
     private val clock: Clock,
     private val scope: CoroutineScope,
