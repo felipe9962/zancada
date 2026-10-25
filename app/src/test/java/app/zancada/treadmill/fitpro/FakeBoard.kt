@@ -40,6 +40,12 @@ class FakeBoard(initial: Map<Int, Float> = emptyMap()) : BoardLink {
     /** A write to this feature is answered with WRITE_VALUE_NOT_ALLOWED. */
     var refuseWritesTo: Int? = null
 
+    /** An event the board sends just before answering the next write, like the 2 km/h it picks on its own. */
+    var eventBeforeAnswer: Pair<Int, Float>? = null
+
+    /** Runs once the board has answered a write: someone at the console between two requests. */
+    var afterWrite: ((feature: Int, value: Float) -> Unit)? = null
+
     /** The (feature, value) pairs of every write request sent, in order. */
     val writes: List<Pair<Int, Float>>
         get() = sent.filter { it[1].toInt() == RequestType.WRITE }.map { frame ->
@@ -67,13 +73,20 @@ class FakeBoard(initial: Map<Int, Float> = emptyMap()) : BoardLink {
             }
             RequestType.WRITE -> {
                 val (feature, value) = writes.last()
+                eventBeforeAnswer?.let { (staleFeature, staleValue) -> push(staleFeature, staleValue) }
+                eventBeforeAnswer = null
                 if (feature == refuseWritesTo || startsLocked(feature, value)) {
-                    return true.also { reply(error(RequestType.WRITE, 7)) }
+                    reply(error(RequestType.WRITE, 7))
+                    afterWrite?.invoke(feature, value)
+                    return true
                 }
                 reply(ack(RequestType.WRITE))
-                push(feature, value)
-                // The incline motor is instant here.
-                if (feature == Feature.TARGET_GRADE) push(Feature.CURRENT_GRADE, value)
+                // Like the real board, a value it already has gets the answer and no event.
+                if (values[feature] != value) {
+                    push(feature, value)
+                    // The incline motor is instant here.
+                    if (feature == Feature.TARGET_GRADE) push(Feature.CURRENT_GRADE, value)
+                }
                 if (feature == Feature.WORKOUT_STATE && value == BoardPhase.RUNNING.code.toFloat()) {
                     push(Feature.TARGET_KPH, 2f)
                 }
@@ -84,10 +97,14 @@ class FakeBoard(initial: Map<Int, Float> = emptyMap()) : BoardLink {
                     push(Feature.RUNNING_TIME, 0f)
                     push(Feature.RUNNING_DISTANCE, 0f)
                 }
+                afterWrite?.invoke(feature, value)
             }
         }
         return true
     }
+
+    /** An error frame that answers nothing the session is waiting for. */
+    fun reportError(code: Int) = reply(error(RequestType.WRITE, code))
 
     /** The board announces a new value on its own, as it does every second while running. */
     fun push(feature: Int, value: Float) {

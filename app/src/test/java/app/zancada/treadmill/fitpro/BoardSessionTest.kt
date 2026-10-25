@@ -1,7 +1,9 @@
 package app.zancada.treadmill.fitpro
 
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -273,6 +275,118 @@ class BoardSessionTest {
         assertFalse(session.setSpeed(5f))
         assertFalse(session.run(kph = 3f, grade = 0f))
         assertTrue(board.sent.isEmpty())
+    }
+
+    @Test
+    fun `an event with another value does not answer a write`() = runTest {
+        val (board, session) = running()
+        board.eventBeforeAnswer = Feature.TARGET_KPH to 3f
+        board.refuseWritesTo = Feature.TARGET_KPH
+
+        assertFalse(session.setSpeed(3.5f))
+        assertNotNull(session.state.value.fault)
+        assertEquals(paused, board.writes.last())
+    }
+
+    @Test
+    fun `a speed or grade the board already has is not sent again`() = runTest {
+        // The board answers such a write with a bare ACK and no event, and two bare ACKs in a row
+        // look like one repeated packet, so the second write would never be answered.
+        val (board, session) = running()
+
+        assertTrue(session.setSpeed(3f))
+        assertTrue(session.setSpeed(3f))
+        assertTrue(session.setGrade(0f))
+        assertTrue(board.writes.isEmpty())
+        assertNull(session.state.value.fault)
+    }
+
+    @Test
+    fun `open closes a session left in results although both writes get the same answer`() = runTest {
+        val (board, session) = connect(Feature.WORKOUT_STATE to 6f)
+
+        assertTrue(session.open())
+        assertEquals(listOf(Feature.WORKOUT_STATE to 6f, Feature.WORKOUT_STATE to 0f), board.writes)
+        assertNull(session.state.value.fault)
+    }
+
+    @Test
+    fun `an error frame nobody asked for pauses a moving belt once`() = runTest {
+        val (board, session) = running()
+        board.refuseWritesTo = Feature.WORKOUT_STATE
+
+        board.reportError(code = 2)
+        runCurrent()
+        assertNotNull(session.state.value.fault)
+        assertEquals(listOf(paused), board.writes)
+    }
+
+    @Test
+    fun `a speed change queued behind a pause is not sent`() = runTest {
+        val (board, session) = running()
+
+        val incline = backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { session.setGrade(2f) }
+        val speed = backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { session.setSpeed(4f) }
+        val stop = backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { session.pause() }
+        joinAll(incline, speed, stop)
+
+        assertEquals(listOf(Feature.TARGET_GRADE to 2f, paused), board.writes)
+        assertNull(session.state.value.fault)
+    }
+
+    @Test
+    fun `a physical stop right after running keeps the speed and grade from being sent`() = runTest {
+        val (board, session) = opened()
+        board.afterWrite = { feature, value ->
+            if (feature == Feature.WORKOUT_STATE && value == 3f) board.pressStop()
+        }
+
+        assertFalse(session.run(kph = 3f, grade = 1f))
+        assertEquals(listOf(Feature.WORKOUT_STATE to 3f), board.writes)
+        assertEquals(BoardPhase.PAUSED, session.state.value.phase)
+        assertNull(session.state.value.fault)
+    }
+
+    @Test
+    fun `a pause that comes before running is sent keeps the belt still`() = runTest {
+        val (board, session) = connect(Feature.SYSTEM_MODE to 2f, Feature.IDLE_SYSTEM_MODE_LOCK to 1f)
+        assertTrue(session.open())
+        board.push(Feature.SYSTEM_MODE, 1f)
+        runCurrent()
+
+        // The unlock is still on its way when the pause comes, so the pause goes before RUNNING.
+        val start = backgroundScope.async(start = CoroutineStart.UNDISPATCHED) { session.run(kph = 3f, grade = 1f) }
+        backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { session.pause() }.join()
+
+        assertFalse(start.await())
+        assertEquals(listOf(Feature.IDLE_SYSTEM_MODE_LOCK to 0f, paused), board.writes)
+    }
+
+    @Test
+    fun `a belt that resumes while faulted is paused again`() = runTest {
+        val (board, session) = running()
+        // The board takes the pause, then refuses to close the session.
+        board.afterWrite = { feature, value ->
+            if (feature == Feature.WORKOUT_STATE && value == 5f) board.refuseWritesTo = Feature.WORKOUT_STATE
+        }
+        assertFalse(session.close())
+        board.afterWrite = null
+        board.refuseWritesTo = null
+        board.clearSent()
+
+        board.pressStart()
+        runCurrent()
+        assertEquals(listOf(paused), board.writes)
+        assertEquals(BoardPhase.PAUSED, session.state.value.phase)
+    }
+
+    @Test
+    fun `open fails when a belt left moving will not pause`() = runTest {
+        val (board, session) = connect(Feature.WORKOUT_STATE to 3f, Feature.TARGET_KPH to 1.5f)
+        board.refuseWritesTo = Feature.WORKOUT_STATE
+
+        assertFalse(session.open())
+        assertNotNull(session.state.value.fault)
     }
 
     private fun TestScope.connect(vararg initial: Pair<Int, Float>): Pair<FakeBoard, BoardSession> {

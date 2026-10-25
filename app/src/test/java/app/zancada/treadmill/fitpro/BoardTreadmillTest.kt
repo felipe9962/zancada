@@ -65,7 +65,9 @@ class BoardTreadmillTest {
         runCurrent()
         assertEquals(Phase.RUNNING, treadmill.state.value.phase)
         assertEquals(3.5f, treadmill.state.value.kmh)
-        assertEquals(listOf(Feature.TARGET_KPH to 3.5f, Feature.TARGET_GRADE to 1f), board.writes)
+        assertEquals(1f, treadmill.state.value.incline)
+        // The board kept the incline, so only the speed goes back.
+        assertEquals(listOf(Feature.TARGET_KPH to 3.5f), board.writes)
     }
 
     @Test
@@ -80,7 +82,8 @@ class BoardTreadmillTest {
         board.pressStart()
         runCurrent()
         assertEquals(4.5f, treadmill.state.value.kmh)
-        assertEquals(listOf(Feature.TARGET_KPH to 4.5f, Feature.TARGET_GRADE to 2f), board.writes.takeLast(2))
+        assertEquals(2f, treadmill.state.value.incline)
+        assertEquals(Feature.TARGET_KPH to 4.5f, board.writes.last())
     }
 
     @Test
@@ -93,10 +96,8 @@ class BoardTreadmillTest {
 
         treadmill.resume(kmh = 3f, incline = 1f)
         runCurrent()
-        assertEquals(
-            listOf(Feature.WORKOUT_STATE to 3f, Feature.TARGET_KPH to 3f, Feature.TARGET_GRADE to 1f),
-            board.writes,
-        )
+        // The incline the board kept is not sent again either.
+        assertEquals(listOf(Feature.WORKOUT_STATE to 3f, Feature.TARGET_KPH to 3f), board.writes)
     }
 
     @Test
