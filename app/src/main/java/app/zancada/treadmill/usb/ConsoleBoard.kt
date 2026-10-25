@@ -82,8 +82,10 @@ class ConsoleBoard(private val context: Context, private val scope: CoroutineSco
                 // The next workout asks again; asking now would bring the dialog straight back.
                 UsbEvent.REFUSED -> Log.i(TAG, "permission to use the board refused")
                 UsbEvent.UNPLUGGED -> {
-                    transport.close()
                     session.disconnect("the board was unplugged")
+                    // Closing waits for the reader, which is no work for the main thread. Under the
+                    // lock, so a board plugged straight back in is opened only once this one is closed.
+                    scope.launch(Dispatchers.IO) { connecting.withLock { transport.close() } }
                 }
                 null -> Unit
             }
