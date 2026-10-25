@@ -53,4 +53,32 @@
     <string name="intensity_green">Easy going</string>
     <string name="intensity_yellow">Moderate</string>
     <string name="intensity_red">Hard</string>
+
+    <string name="program_quick_name">Quick start</string>
+    <string name="program_quick_tagline">Starts at 3 km/h</string>
+    <string name="program_beach_name">Beach walk</string>
+    <string name="program_beach_tagline">Flat, with a sea breeze</string>
+    <string name="program_mountain_name">Mountain walk</string>
+    <string name="program_mountain_tagline">Three climbs, each one higher</string>
+    <string name="program_lighthouse_name">Lighthouse climb</string>
+    <string name="program_lighthouse_tagline">Short hills, then breathe</string>
+    <string name="program_seafront_name">Seafront run</string>
+    <string name="program_seafront_tagline">Three running stretches</string>
+    <string name="program_unknown">Workout</string>
+    <string name="duration_minutes">%1$d min</string>
+
+    <string name="home_hello">Hello, %1$s</string>
+    <string name="home_hello_guest">Hello</string>
+    <string name="home_guest_caps">Training without saving · up to %1$d km/h and %2$d %%</string>
+    <plurals name="streak_weeks">
+        <item quantity="one">%d week in a row</item>
+        <item quantity="other">%d weeks in a row</item>
+    </plurals>
+    <string name="xp_to_next_level">%1$d XP to level %2$d</string>
+    <string name="your_progress">Your progress</string>
+    <string name="week_minutes">%1$d min this week</string>
+    <string name="no_sessions_yet">Your workouts will show up here.</string>
+    <string name="today">Today</string>
+    <string name="yesterday">Yesterday</string>
+    <string name="session_line">%1$s · %2$s · %3$s</string>
 </resources>

@@ -10,6 +10,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -35,7 +36,12 @@ class ZancadaViewModelTest {
     @Before
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
-        db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), ZancadaDatabase::class.java).build()
+        // Queries run on the calling thread, so every coroutine stays on the test scheduler.
+        db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), ZancadaDatabase::class.java)
+            .setQueryExecutor { it.run() }
+            .setTransactionExecutor { it.run() }
+            .allowMainThreadQueries()
+            .build()
         repository = Repository(db, Clock.systemDefaultZone())
         viewModel = ZancadaViewModel(repository, programs = emptyList(), createTreadmill = { SimulatedTreadmill(it) }, Clock.systemDefaultZone())
     }
@@ -128,5 +134,46 @@ class ZancadaViewModelTest {
         }
 
         assertEquals(listOf("Ana"), household.cards.map { it.profile.name })
+    }
+
+    @Test
+    fun `a profile workout keeps under the profile's top speed`() = runTest {
+        val id = repository.createProfile("Ana", "🐬", "CORAL", maxKmh = 6f)
+
+        viewModel.startWorkout(id, program = null)
+        withContext(Dispatchers.Default) {
+            withTimeout(5_000) { viewModel.screen.first { it == Screen.Workout } }
+        }
+        viewModel.player!!.adjustKmh(10f)
+        advanceTimeBy(10_000)
+
+        assertEquals(6f, viewModel.treadmill!!.state.value.kmh)
+    }
+
+    @Test
+    fun `a guest workout keeps under the guest caps`() = runTest {
+        viewModel.startWorkout(profileId = null, program = null)
+        withContext(Dispatchers.Default) {
+            withTimeout(5_000) { viewModel.screen.first { it == Screen.Workout } }
+        }
+        viewModel.player!!.adjustKmh(15f)
+        viewModel.player!!.adjustIncline(15f)
+        advanceTimeBy(30_000)
+
+        assertEquals(10f, viewModel.treadmill!!.state.value.kmh)
+        assertEquals(10f, viewModel.treadmill!!.state.value.incline)
+    }
+
+    @Test
+    fun `a second start while one is running is ignored`() = runTest {
+        viewModel.startWorkout(profileId = null, program = null)
+        withContext(Dispatchers.Default) {
+            withTimeout(5_000) { viewModel.screen.first { it == Screen.Workout } }
+        }
+        val first = viewModel.treadmill
+
+        viewModel.startWorkout(profileId = null, program = null)
+
+        assertTrue(first === viewModel.treadmill)
     }
 }

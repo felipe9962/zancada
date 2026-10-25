@@ -23,10 +23,12 @@ import app.zancada.apps.LaunchableApp
 import app.zancada.apps.allApps
 import app.zancada.apps.featuredApps
 import app.zancada.ui.apps.AllApps
+import app.zancada.ui.home.ProfileHome
 import app.zancada.ui.picker.ProfilePicker
 import app.zancada.ui.profile.ProfileEditor
 import app.zancada.ui.theme.Palette
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.withContext
 
 /** Shows the current screen and routes system Back through the view model's back stack. */
@@ -80,6 +82,27 @@ fun ZancadaRoot(viewModel: ZancadaViewModel) {
                 onDelete = { profile?.let(viewModel::deleteProfile) },
                 onCancel = { viewModel.back() },
             )
+        }
+        is Screen.Home -> {
+            val profileId = current.profileId
+            val card = household?.cards?.firstOrNull { it.profile.id == profileId }
+            val recent by remember(profileId) {
+                profileId?.let(viewModel::recentSessions) ?: flowOf(emptyList())
+            }.collectAsStateWithLifecycle(emptyList())
+            if (profileId != null && card == null) {
+                // The household is still loading.
+                Box(Modifier.fillMaxSize().background(Palette.Sea))
+            } else {
+                ProfileHome(
+                    card = card,
+                    recent = recent,
+                    programs = viewModel.programs,
+                    onQuickStart = { viewModel.startWorkout(profileId, program = null) },
+                    onProgram = { viewModel.startWorkout(profileId, it) },
+                    onProgress = { profileId?.let { viewModel.navigate(Screen.History(it)) } },
+                    onBack = { viewModel.back() },
+                )
+            }
         }
         // The remaining screens arrive in later tasks.
         else -> Box(Modifier.fillMaxSize().background(Palette.Sea))

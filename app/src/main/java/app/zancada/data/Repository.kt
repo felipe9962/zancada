@@ -51,6 +51,9 @@ class Repository(
 
     fun profiles(): Flow<List<Profile>> = profileDao.observeAll()
 
+    /** Null when no profile has [id]. */
+    suspend fun profile(id: Long): Profile? = profileDao.get(id)
+
     /** @throws IllegalArgumentException when the trimmed [name] is empty or too long. */
     suspend fun createProfile(name: String, animal: String, color: String, maxKmh: Float?): Long =
         profileDao.insert(

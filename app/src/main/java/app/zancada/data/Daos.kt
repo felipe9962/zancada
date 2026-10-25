@@ -15,6 +15,9 @@ interface ProfileDao {
     @Query("SELECT * FROM profiles ORDER BY createdAt, id")
     suspend fun all(): List<Profile>
 
+    @Query("SELECT * FROM profiles WHERE id = :id")
+    suspend fun get(id: Long): Profile?
+
     @Insert
     suspend fun insert(profile: Profile): Long
 

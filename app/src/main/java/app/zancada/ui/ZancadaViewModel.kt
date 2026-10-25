@@ -9,12 +9,20 @@ import app.zancada.ZancadaApp
 import app.zancada.data.Household
 import app.zancada.data.Profile
 import app.zancada.data.Repository
+import app.zancada.data.Session
+import app.zancada.programs.Caps
 import app.zancada.programs.Program
 import app.zancada.treadmill.Treadmill
+import app.zancada.workout.WorkoutPlayer
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import java.time.Clock
 
@@ -32,6 +40,17 @@ class ZancadaViewModel(
 
     /** Null until the first load finishes. */
     val household: StateFlow<Household?> = _household.asStateFlow()
+
+    /** The belt of the workout in progress; null between workouts. */
+    var treadmill: Treadmill? = null
+        private set
+
+    /** The workout in progress; null between workouts. */
+    var player: WorkoutPlayer? = null
+        private set
+
+    /** Owns the belt and the player, so ending a workout stops everything it started. */
+    private var workoutScope: CoroutineScope? = null
 
     fun navigate(screen: Screen) {
         backStack.addLast(screen)
@@ -72,6 +91,38 @@ class ZancadaViewModel(
 
     suspend fun countSessions(profileId: Long): Int = repository.countSessions(profileId)
 
+    /** The profile's latest workouts, newest first. */
+    fun recentSessions(profileId: Long): Flow<List<Session>> =
+        repository.history(profileId).map { it.take(RECENT_SESSIONS) }
+
+    /**
+     * Starts [program] for the profile, or for a guest when [profileId] is null, and shows the
+     * workout. A quick start when [program] is null. Ignored while a workout is in progress.
+     */
+    fun startWorkout(profileId: Long?, program: Program?) {
+        if (workoutScope != null) return
+        val scope = CoroutineScope(viewModelScope.coroutineContext + SupervisorJob(viewModelScope.coroutineContext.job))
+        workoutScope = scope
+        scope.launch {
+            // Read from the database rather than the screen, so a cap saved a moment ago applies.
+            val profile = profileId?.let { repository.profile(it) }
+            if (profileId != null && profile == null) {
+                // Deleted from another screen in the meantime.
+                workoutScope = null
+                scope.cancel()
+                viewModelScope.launch { returnToPicker() }
+                return@launch
+            }
+            val belt = createTreadmill(scope)
+            val caps = Caps.forProfile(belt.limits, profile?.maxKmh, guest = profileId == null)
+            val workout = WorkoutPlayer(belt, program, caps, clock, scope)
+            treadmill = belt
+            player = workout
+            workout.begin()
+            navigate(Screen.Workout)
+        }
+    }
+
     /** Loads first and switches after, so the picker never shows the household as it was. */
     private suspend fun returnToPicker() {
         val household = repository.household()
@@ -82,6 +133,8 @@ class ZancadaViewModel(
     }
 
     companion object {
+        private const val RECENT_SESSIONS = 3
+
         fun factory(app: ZancadaApp): ViewModelProvider.Factory = viewModelFactory {
             initializer { ZancadaViewModel(app.repository, app.programs, app.createTreadmill, Clock.systemDefaultZone()) }
         }

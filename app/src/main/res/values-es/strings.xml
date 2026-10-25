@@ -53,4 +53,33 @@
     <string name="intensity_green">Suave</string>
     <string name="intensity_yellow">Moderado</string>
     <string name="intensity_red">Intenso</string>
+
+    <string name="program_quick_name">Inicio rápido</string>
+    <string name="program_quick_tagline">Empieza a 3 km/h</string>
+    <string name="program_beach_name">Paseo por la playa</string>
+    <string name="program_beach_tagline">Llano, con brisa de mar</string>
+    <string name="program_mountain_name">Paseo por la montaña</string>
+    <string name="program_mountain_tagline">Tres subidas, cada una más alta</string>
+    <string name="program_lighthouse_name">Subida al faro</string>
+    <string name="program_lighthouse_tagline">Cuestas cortas y respirar</string>
+    <string name="program_seafront_name">Carrera por el paseo marítimo</string>
+    <string name="program_seafront_tagline">Tres tiradas corriendo</string>
+    <string name="program_unknown">Entreno</string>
+    <string name="duration_minutes">%1$d min</string>
+
+    <string name="home_hello">Hola, %1$s</string>
+    <string name="home_hello_guest">Hola</string>
+    <string name="home_guest_caps">Entrenas sin guardar · máx. %1$d km/h y %2$d %%</string>
+    <plurals name="streak_weeks">
+        <item quantity="one">%d semana seguida</item>
+        <item quantity="many">%d semanas seguidas</item>
+        <item quantity="other">%d semanas seguidas</item>
+    </plurals>
+    <string name="xp_to_next_level">%1$d XP para el nivel %2$d</string>
+    <string name="your_progress">Tu progreso</string>
+    <string name="week_minutes">%1$d min esta semana</string>
+    <string name="no_sessions_yet">Aquí verás tus entrenos.</string>
+    <string name="today">Hoy</string>
+    <string name="yesterday">Ayer</string>
+    <string name="session_line">%1$s · %2$s · %3$s</string>
 </resources>

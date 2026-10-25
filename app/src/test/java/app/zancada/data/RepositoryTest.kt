@@ -120,4 +120,12 @@ class RepositoryTest {
         assertEquals(listOf(saved.sessionId), repository.history(ana).first().map { it.id })
         assertEquals(listOf(5, 10), repository.samples(saved.sessionId).map { it.second })
     }
+
+    @Test
+    fun `a profile is found by its id`() = runTest {
+        val ana = repository.createProfile("Ana", "🐬", "CORAL", maxKmh = 9f)
+
+        assertEquals(9f, repository.profile(ana)?.maxKmh)
+        assertNull(repository.profile(ana + 1))
+    }
 }
