@@ -1,0 +1,280 @@
+package app.zancada.treadmill.fitpro
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.atomic.AtomicInteger
+
+/** The wire to the board. */
+fun interface BoardLink {
+    /** Writes one request frame; false when it could not be written. */
+    suspend fun send(frame: ByteArray): Boolean
+}
+
+enum class LinkState { CONNECTING, READY, OFFLINE }
+
+/** What the board last reported. [fault] is set when the app had to pause the belt for safety. */
+data class BoardState(
+    val link: LinkState = LinkState.CONNECTING,
+    val values: Map<Int, Float> = emptyMap(),
+    val fault: String? = null,
+) {
+    val phase: BoardPhase? get() = BoardPhase.of(values[Feature.WORKOUT_STATE])
+    val targetKph: Float get() = values[Feature.TARGET_KPH] ?: 0f
+    val grade: Float get() = values[Feature.CURRENT_GRADE] ?: values[Feature.TARGET_GRADE] ?: 0f
+    val runningSeconds: Int get() = values[Feature.RUNNING_TIME]?.toInt() ?: 0
+    val runningMeters: Float get() = values[Feature.RUNNING_DISTANCE] ?: 0f
+
+    /** The belt is moving or about to: anything that must be paused before the app lets go. */
+    val moving: Boolean get() = phase in MOVING
+
+    companion object {
+        val MOVING = setOf(BoardPhase.WARM_UP, BoardPhase.RUNNING, BoardPhase.COOL_DOWN)
+    }
+}
+
+/**
+ * The app's side of the board's protocol, with the safety rules that keep the belt under control:
+ * one request in flight; a control write with no answer in one second, any error frame, a motor
+ * controller error or a running time that stops counting all pause the belt and set a fault.
+ * The physical STOP pauses the belt by itself, so it is only reflected, never answered.
+ */
+class BoardSession(
+    private val link: BoardLink,
+    private val scope: CoroutineScope,
+    private val log: (String) -> Unit = {},
+) {
+    private val packets = Channel<ByteArray>(Channel.UNLIMITED)
+    private val frames = MutableSharedFlow<Frame>(extraBufferCapacity = 64)
+    private val requests = Mutex()
+    private val reader = PacketReader()
+
+    /** Bumped by every pause, so a run sequence it interrupts stops sending. */
+    private val pauses = AtomicInteger()
+
+    private val _state = MutableStateFlow(BoardState())
+    val state: StateFlow<BoardState> = _state.asStateFlow()
+
+    private val _keys = MutableSharedFlow<Int>(extraBufferCapacity = 16)
+
+    /** The physical buttons as they are pressed ([Key] codes). */
+    val keys: SharedFlow<Int> = _keys.asSharedFlow()
+
+    init {
+        scope.launch { for (packet in packets) reader.read(packet).forEach { onFrame(it) } }
+        scope.launch { watchRunningTime() }
+    }
+
+    /** Hands over a packet read from the board. Safe to call from any thread. */
+    fun receive(packet: ByteArray) {
+        packets.trySend(packet)
+    }
+
+    /**
+     * Reads the board from scratch: features, subscriptions, then a belt left moving is paused
+     * and a session left open is closed. False when the board does not answer.
+     */
+    suspend fun open(): Boolean {
+        _state.value = BoardState(link = LinkState.CONNECTING)
+        val supported = mutableSetOf<Int>()
+        val answered = transact(FitPro.unsubscribeAll(), SETUP_TIMEOUT_MS) {
+            it is Frame.Ack && it.requestType == RequestType.UNSUBSCRIBE
+        } == Outcome.OK &&
+            transact(FitPro.supportedFeatures(), SETUP_TIMEOUT_MS) { frame ->
+                if (frame is Frame.Features) supported += frame.ids
+                frame is Frame.Features && frame.ids.isEmpty()
+            } == Outcome.OK &&
+            transact(FitPro.productInfo(), SETUP_TIMEOUT_MS) { it is Frame.Extended } == Outcome.OK
+        if (!answered || !subscribe(SUBSCRIBED.filter { it in supported })) {
+            _state.update { it.copy(link = LinkState.OFFLINE) }
+            log("open: the board did not answer")
+            return false
+        }
+        if (state.value.moving) control(Feature.WORKOUT_STATE, BoardPhase.PAUSED)
+        if (state.value.phase in OPEN_SESSION) closeSession()
+        _state.update { it.copy(link = LinkState.READY) }
+        return true
+    }
+
+    /** Starts or resumes the belt: RUNNING first (the board then picks 2 km/h), then the speed and grade. */
+    suspend fun run(kph: Float, grade: Float): Boolean {
+        if (!usable()) return false
+        val generation = pauses.get()
+        return control(Feature.WORKOUT_STATE, BoardPhase.RUNNING) &&
+            pauses.get() == generation && control(Feature.TARGET_KPH, clampKph(kph)) &&
+            pauses.get() == generation && control(Feature.TARGET_GRADE, clampGrade(grade))
+    }
+
+    suspend fun setSpeed(kph: Float): Boolean = usable() && control(Feature.TARGET_KPH, clampKph(kph))
+
+    suspend fun setGrade(grade: Float): Boolean = usable() && control(Feature.TARGET_GRADE, clampGrade(grade))
+
+    /** Pauses the belt. Always sent, even with a fault. */
+    suspend fun pause(): Boolean {
+        pauses.incrementAndGet()
+        return control(Feature.WORKOUT_STATE, BoardPhase.PAUSED)
+    }
+
+    /** Ends the board's session (RESULTS, then NONE), pausing first if needed; clears a fault on success. */
+    suspend fun close(): Boolean {
+        if (state.value.moving && !pause()) return false
+        if (!closeSession()) return false
+        _state.update { it.copy(fault = null) }
+        return true
+    }
+
+    /** Pauses the belt right away without waiting for an answer, and keeps [reason] as the fault. */
+    fun fail(reason: String) {
+        log("fault: $reason")
+        pauses.incrementAndGet()
+        _state.update { it.copy(fault = reason) }
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { send(FitPro.pause()) }
+    }
+
+    /** The wire is gone (unplugged, or the app is letting go of it). */
+    fun disconnect(reason: String) {
+        _state.update { it.copy(link = LinkState.OFFLINE, fault = it.fault ?: reason.takeIf { _ -> it.moving }) }
+    }
+
+    private suspend fun closeSession(): Boolean {
+        if (state.value.phase == BoardPhase.NONE) return true
+        return control(Feature.WORKOUT_STATE, BoardPhase.RESULTS) && control(Feature.WORKOUT_STATE, BoardPhase.NONE)
+    }
+
+    /** Subscribes in groups the board accepts; only the features the app cannot run without must answer. */
+    private suspend fun subscribe(features: List<Int>): Boolean {
+        val missing = mutableSetOf<Int>()
+        for (group in features.chunked(FitPro.MAX_SUBSCRIBE_IDS)) {
+            val pending = group.toMutableSet()
+            transact(FitPro.subscribe(group), SETUP_TIMEOUT_MS) {
+                if (it is Frame.Event) pending -= it.feature
+                pending.isEmpty()
+            }
+            missing += pending
+        }
+        if (missing.isNotEmpty()) log("subscribe: no value for $missing")
+        return missing.none { it in REQUIRED }
+    }
+
+    private suspend fun control(feature: Int, phase: BoardPhase) = control(feature, phase.code.toFloat())
+
+    /** A write that moves the belt: anything but a prompt answer pauses it and sets a fault. No retries. */
+    private suspend fun control(feature: Int, value: Float): Boolean {
+        val outcome = transact(FitPro.write(feature, value), CONTROL_TIMEOUT_MS) {
+            (it is Frame.Ack && it.requestType == RequestType.WRITE) || (it is Frame.Event && it.feature == feature)
+        }
+        if (outcome == Outcome.OK) return true
+        fail("write $feature = $value: $outcome")
+        return false
+    }
+
+    /** Sends [request] and waits until [done] accepts a frame. One request in flight at a time. */
+    private suspend fun transact(request: ByteArray, timeoutMs: Long, done: (Frame) -> Boolean): Outcome =
+        requests.withLock {
+            coroutineScope {
+                val reply = async(start = CoroutineStart.UNDISPATCHED) { frames.first { it is Frame.Error || done(it) } }
+                if (!send(request)) {
+                    reply.cancel()
+                    return@coroutineScope Outcome.NOT_SENT
+                }
+                val frame = withTimeoutOrNull(timeoutMs) { reply.await() }
+                reply.cancel()
+                when (frame) {
+                    null -> Outcome.TIMEOUT
+                    is Frame.Error -> Outcome.ERROR
+                    else -> Outcome.OK
+                }
+            }
+        }
+
+    private suspend fun send(frame: ByteArray): Boolean {
+        log("TX ${FitPro.hex(frame)}")
+        return runCatching { link.send(frame) }.getOrDefault(false)
+    }
+
+    private suspend fun onFrame(frame: Frame) {
+        log("RX $frame")
+        if (frame is Frame.Event) {
+            _state.update { it.copy(values = it.values + (frame.feature to frame.value)) }
+            onEvent(frame)
+        }
+        frames.emit(frame)
+    }
+
+    private fun onEvent(event: Frame.Event) {
+        val current = state.value
+        when (event.feature) {
+            Feature.KEY_COOKED -> if (event.value != 0f) _keys.tryEmit(event.value.toInt())
+            Feature.CONTROLLER_ERROR -> if (event.value != 0f) fail("motor controller error ${event.value}")
+            Feature.SYSTEM_MODE -> if (event.value == SystemMode.ERROR.toFloat()) fail("board in error mode")
+            Feature.WORKOUT_STATE ->
+                // A belt found moving while connecting is paused at once, before the setup finishes.
+                if (current.link == LinkState.CONNECTING && current.moving) {
+                    log("open: the belt was moving, pausing it")
+                    scope.launch(start = CoroutineStart.UNDISPATCHED) { send(FitPro.pause()) }
+                }
+        }
+    }
+
+    /** Without a link the board keeps the belt going, so a running time that stops counting is a lost link. */
+    private suspend fun watchRunningTime() {
+        state.map { (it.phase == BoardPhase.RUNNING && it.fault == null) to it.runningSeconds }
+            .distinctUntilChanged()
+            .collectLatest { (running, _) ->
+                if (running) {
+                    delay(STALL_TIMEOUT_MS)
+                    fail("the board stopped counting")
+                }
+            }
+    }
+
+    private fun usable() = state.value.fault == null && state.value.link != LinkState.OFFLINE
+
+    private fun clampKph(kph: Float): Float =
+        kph.coerceIn(state.value.values[Feature.MIN_KPH] ?: 0f, state.value.values[Feature.MAX_KPH] ?: FALLBACK_MAX_KPH)
+
+    private fun clampGrade(grade: Float): Float =
+        grade.coerceIn(state.value.values[Feature.MIN_GRADE] ?: 0f, state.value.values[Feature.MAX_GRADE] ?: 0f)
+
+    private enum class Outcome { OK, TIMEOUT, ERROR, NOT_SENT }
+
+    companion object {
+        const val CONTROL_TIMEOUT_MS = 1_000L
+        const val SETUP_TIMEOUT_MS = 5_000L
+        const val STALL_TIMEOUT_MS = 3_000L
+
+        /** Used only if the board never reported its maximum. */
+        private const val FALLBACK_MAX_KPH = 10f
+
+        private val OPEN_SESSION = setOf(BoardPhase.PAUSED, BoardPhase.RESULTS)
+
+        /** What the app cannot drive the belt without. */
+        private val REQUIRED = setOf(Feature.WORKOUT_STATE, Feature.RUNNING_TIME, Feature.TARGET_KPH)
+
+        val SUBSCRIBED = listOf(
+            Feature.SYSTEM_MODE, Feature.WORKOUT_STATE, Feature.KEY_COOKED, Feature.TARGET_KPH,
+            Feature.TARGET_GRADE, Feature.CURRENT_GRADE, Feature.RUNNING_TIME, Feature.RUNNING_DISTANCE,
+            Feature.MIN_KPH, Feature.MAX_KPH, Feature.MIN_GRADE, Feature.MAX_GRADE,
+            Feature.CONTROLLER_ERROR, Feature.PULSE, Feature.CURRENT_CALORIES, Feature.VOLUME_PERCENT,
+            Feature.FAN_STATE,
+        )
+    }
+}

@@ -1,0 +1,222 @@
+package app.zancada.treadmill.fitpro
+
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class BoardSessionTest {
+    private val paused = Feature.WORKOUT_STATE to 5f
+
+    @Test
+    fun `open reads the board and reports it ready`() = runTest {
+        val (board, session) = connect()
+
+        assertTrue(session.open())
+        assertEquals(LinkState.READY, session.state.value.link)
+        assertEquals(BoardPhase.NONE, session.state.value.phase)
+        assertEquals(20f, session.state.value.values[Feature.MAX_KPH])
+        assertTrue(board.writes.isEmpty())
+    }
+
+    @Test
+    fun `open fails when the board does not answer`() = runTest {
+        val (board, session) = connect()
+        board.silent = true
+
+        assertFalse(session.open())
+        assertEquals(LinkState.OFFLINE, session.state.value.link)
+    }
+
+    @Test
+    fun `open pauses a belt that is already running and closes its session`() = runTest {
+        val (board, session) = connect(Feature.WORKOUT_STATE to 3f, Feature.TARGET_KPH to 1.5f)
+
+        assertTrue(session.open())
+        assertEquals(paused, board.writes.first())
+        assertEquals(listOf(Feature.WORKOUT_STATE to 6f, Feature.WORKOUT_STATE to 0f), board.writes.takeLast(2))
+        assertEquals(BoardPhase.NONE, session.state.value.phase)
+    }
+
+    @Test
+    fun `open closes a paused session left on the board without starting it`() = runTest {
+        val (board, session) = connect(Feature.WORKOUT_STATE to 5f, Feature.RUNNING_TIME to 17f)
+
+        assertTrue(session.open())
+        assertEquals(listOf(Feature.WORKOUT_STATE to 6f, Feature.WORKOUT_STATE to 0f), board.writes)
+    }
+
+    @Test
+    fun `run sends running then the speed then the grade`() = runTest {
+        val (board, session) = opened()
+
+        assertTrue(session.run(kph = 3f, grade = 1f))
+        assertEquals(
+            listOf(Feature.WORKOUT_STATE to 3f, Feature.TARGET_KPH to 3f, Feature.TARGET_GRADE to 1f),
+            board.writes,
+        )
+        assertEquals(BoardPhase.RUNNING, session.state.value.phase)
+        assertEquals(3f, session.state.value.targetKph)
+    }
+
+    @Test
+    fun `a write with no reply in one second pauses the belt once and reports a fault`() = runTest {
+        val (board, session) = opened()
+        board.silent = true
+
+        assertFalse(session.run(kph = 3f, grade = 0f))
+        assertEquals(listOf(Feature.WORKOUT_STATE to 3f, paused), board.writes)
+        assertEquals(1000L, currentTime)
+        assertNotNull(session.state.value.fault)
+    }
+
+    @Test
+    fun `an error frame pauses the belt and reports a fault`() = runTest {
+        val (board, session) = opened()
+        board.refuseWritesTo = Feature.TARGET_KPH
+
+        assertFalse(session.run(kph = 3f, grade = 0f))
+        assertEquals(paused, board.writes.last())
+        assertNotNull(session.state.value.fault)
+    }
+
+    @Test
+    fun `a controller error pauses the belt`() = runTest {
+        val (board, session) = running()
+
+        board.push(Feature.CONTROLLER_ERROR, 4f)
+        runCurrent()
+        assertEquals(paused, board.writes.last())
+        assertNotNull(session.state.value.fault)
+    }
+
+    @Test
+    fun `a system mode error pauses the belt`() = runTest {
+        val (board, session) = running()
+
+        board.push(Feature.SYSTEM_MODE, SystemMode.ERROR.toFloat())
+        runCurrent()
+        assertEquals(paused, board.writes.last())
+        assertNotNull(session.state.value.fault)
+    }
+
+    @Test
+    fun `the running time stalling for three seconds pauses the belt`() = runTest {
+        val (board, session) = running()
+
+        advanceTimeBy(2_900)
+        assertNull(session.state.value.fault)
+        advanceTimeBy(200)
+        assertEquals(paused, board.writes.last())
+        assertNotNull(session.state.value.fault)
+    }
+
+    @Test
+    fun `a running time that keeps counting never trips the watchdog`() = runTest {
+        val (board, session) = running()
+
+        repeat(10) { second ->
+            advanceTimeBy(1_000)
+            board.push(Feature.RUNNING_TIME, second + 1f)
+        }
+        runCurrent()
+        assertNull(session.state.value.fault)
+        assertFalse(paused in board.writes)
+    }
+
+    @Test
+    fun `a physical stop is reflected without sending anything`() = runTest {
+        val (board, session) = running()
+        board.clearSent()
+
+        board.pressStop()
+        advanceTimeBy(5_000)
+        assertTrue(board.sent.isEmpty())
+        assertEquals(BoardPhase.PAUSED, session.state.value.phase)
+        assertNull(session.state.value.fault)
+    }
+
+    @Test
+    fun `pressed buttons are published and releases are not`() = runTest {
+        val (board, session) = opened()
+        val key = backgroundScope.async { session.keys.first() }
+        runCurrent()
+
+        board.push(Feature.KEY_COOKED, Key.SPEED_UP.toFloat())
+        board.push(Feature.KEY_COOKED, 0f)
+        runCurrent()
+        assertEquals(Key.SPEED_UP, key.await())
+    }
+
+    @Test
+    fun `speed and grade are clamped to the board's own limits`() = runTest {
+        val (board, session) = running()
+
+        session.setSpeed(25f)
+        session.setGrade(-9f)
+        assertEquals(listOf(Feature.TARGET_KPH to 20f, Feature.TARGET_GRADE to -3f), board.writes.takeLast(2))
+    }
+
+    @Test
+    fun `pause stops the run sequence it interrupts`() = runTest {
+        val (board, session) = opened()
+        val start = backgroundScope.launch { session.run(kph = 3f, grade = 2f) }
+        val stop = backgroundScope.launch { session.pause() }
+        start.join()
+        stop.join()
+
+        assertEquals(listOf(Feature.WORKOUT_STATE to 3f, paused), board.writes)
+    }
+
+    @Test
+    fun `close goes through results to none and clears a fault`() = runTest {
+        val (board, session) = running()
+        board.push(Feature.CONTROLLER_ERROR, 4f)
+        runCurrent()
+        board.push(Feature.CONTROLLER_ERROR, 0f)
+        board.clearSent()
+
+        assertTrue(session.close())
+        assertEquals(listOf(Feature.WORKOUT_STATE to 6f, Feature.WORKOUT_STATE to 0f), board.writes)
+        assertNull(session.state.value.fault)
+        assertEquals(0, session.state.value.runningSeconds)
+    }
+
+    @Test
+    fun `commands other than pausing are refused while faulted`() = runTest {
+        val (board, session) = running()
+        session.fail("test")
+        runCurrent()
+        board.clearSent()
+
+        assertFalse(session.setSpeed(5f))
+        assertFalse(session.run(kph = 3f, grade = 0f))
+        assertTrue(board.sent.isEmpty())
+    }
+
+    private fun TestScope.connect(vararg initial: Pair<Int, Float>): Pair<FakeBoard, BoardSession> {
+        val board = FakeBoard(initial.toMap())
+        val session = BoardSession(board, backgroundScope)
+        board.session = session
+        return board to session
+    }
+
+    private suspend fun TestScope.opened(): Pair<FakeBoard, BoardSession> =
+        connect().also { (_, session) -> check(session.open()) }
+
+    private suspend fun TestScope.running(): Pair<FakeBoard, BoardSession> =
+        opened().also { (board, session) ->
+            check(session.run(kph = 3f, grade = 0f))
+            board.clearSent()
+        }
+}
