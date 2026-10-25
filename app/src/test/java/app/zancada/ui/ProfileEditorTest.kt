@@ -103,6 +103,17 @@ class ProfileEditorTest {
     }
 
     @Test
+    fun `the name limit counts an emoji as one character, as saving does`() {
+        paint(initial = null)
+        val name = "Ana" + "🐬".repeat(13)
+
+        composeRule.onNodeWithTag("name").performTextInput(name + "🐬")
+
+        composeRule.onNodeWithTag("name").assert(hasText(name))
+        composeRule.onNodeWithText("16/16", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
     fun `the limit stops at 6 km per hour`() {
         paint(initial = ana.copy(maxKmh = 6f))
 

@@ -136,7 +136,7 @@ fun ProfileEditor(
                     .padding(start = SideMargin, end = SideMargin, top = 40.dp),
                 verticalArrangement = Arrangement.spacedBy(28.dp),
             ) {
-                Field(R.string.field_name) { NameField(name, onChange = { name = it.take(MAX_NAME_LENGTH) }) }
+                Field(R.string.field_name) { NameField(name, onChange = { name = it.takeCodePoints(MAX_NAME_LENGTH) }) }
                 Field(R.string.field_animal) { AnimalGrid(animal, color, onPick = { animal = it }) }
                 Field(R.string.field_color) { ColorRow(color, onPick = { color = it }) }
                 if (initial != null) {
@@ -254,7 +254,7 @@ private fun NameField(name: String, onChange: (String) -> Unit) {
         placeholder = { Text(stringResource(R.string.name_hint), style = MaterialTheme.typography.titleLarge) },
         trailingIcon = {
             Text(
-                stringResource(R.string.name_length, name.length, MAX_NAME_LENGTH),
+                stringResource(R.string.name_length, name.codePointCount(0, name.length), MAX_NAME_LENGTH),
                 style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                 color = Palette.Sea.copy(alpha = 0.7f),
                 modifier = Modifier.padding(end = 16.dp),
@@ -366,6 +366,10 @@ private fun StepButton(icon: Int, description: String, enabled: Boolean, onClick
         Icon(painterResource(icon), contentDescription = description, modifier = Modifier.size(28.dp))
     }
 }
+
+/** Cuts to [max] characters the way saving counts them: an emoji is one, and never split in half. */
+private fun String.takeCodePoints(max: Int): String =
+    if (codePointCount(0, length) <= max) this else substring(0, offsetByCodePoints(0, max))
 
 @Composable
 private fun DeleteDialog(name: String, sessions: Int?, onConfirm: () -> Unit, onDismiss: () -> Unit) {
