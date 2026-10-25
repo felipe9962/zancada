@@ -107,4 +107,24 @@
     <string name="workout_next">Next: %1$s km/h and %2$s %% in %3$s</string>
     <string name="workout_last_segment">Last stage</string>
     <string name="route_description">Route profile</string>
+
+    <string name="xp_gained" translatable="false">+%1$d XP</string>
+    <string name="approximately" translatable="false">≈ %1$s</string>
+    <string name="unit_km" translatable="false">km</string>
+    <string name="unit_ascent">m climbed</string>
+    <string name="results_level_up">Level %1$d!</string>
+    <string name="results_rank_position">You\'re %1$s this week</string>
+    <string name="results_rank_climb">Up to %1$s this week!</string>
+    <string name="results_guest">Not saved: you\'re training as a guest</string>
+    <string name="results_too_short">Under a minute: not saved</string>
+    <string name="results_error">The treadmill stopped with an error</string>
+    <string name="action_continue">Continue</string>
+
+    <string name="history_title">All workouts</string>
+    <string name="ascent_meters">%1$d m climbed</string>
+    <string name="action_show_route">Show the route</string>
+    <string name="action_hide_route">Hide the route</string>
+    <string name="history_speed">Speed</string>
+    <string name="history_incline">Incline</string>
+    <string name="history_route_description">Speed and incline over the workout</string>
 </resources>

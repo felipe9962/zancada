@@ -101,4 +101,21 @@
     <string name="workout_next">Luego, %1$s km/h y %2$s %% en %3$s</string>
     <string name="workout_last_segment">Último tramo</string>
     <string name="route_description">Perfil del recorrido</string>
+
+    <string name="unit_ascent">m de desnivel</string>
+    <string name="results_level_up">¡Nivel %1$d!</string>
+    <string name="results_rank_position">Esta semana vas %1$s</string>
+    <string name="results_rank_climb">¡Subes a %1$s esta semana!</string>
+    <string name="results_guest">No se ha guardado: entrenas como invitado</string>
+    <string name="results_too_short">Menos de un minuto: no se guarda</string>
+    <string name="results_error">La cinta se ha parado por un error</string>
+    <string name="action_continue">Seguir</string>
+
+    <string name="history_title">Todos los entrenos</string>
+    <string name="ascent_meters">%1$d m de desnivel</string>
+    <string name="action_show_route">Ver el recorrido</string>
+    <string name="action_hide_route">Ocultar el recorrido</string>
+    <string name="history_speed">Velocidad</string>
+    <string name="history_incline">Pendiente</string>
+    <string name="history_route_description">Velocidad y pendiente del entreno</string>
 </resources>

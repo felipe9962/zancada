@@ -9,6 +9,7 @@ import app.zancada.ZancadaApp
 import app.zancada.data.Household
 import app.zancada.data.Profile
 import app.zancada.data.Repository
+import app.zancada.data.SampleRow
 import app.zancada.data.Session
 import app.zancada.programs.Caps
 import app.zancada.programs.Program
@@ -107,9 +108,15 @@ class ZancadaViewModel(
 
     suspend fun countSessions(profileId: Long): Int = repository.countSessions(profileId)
 
+    /** Every workout of the profile, newest first. */
+    fun history(profileId: Long): Flow<List<Session>> = repository.history(profileId)
+
     /** The profile's latest workouts, newest first. */
     fun recentSessions(profileId: Long): Flow<List<Session>> =
-        repository.history(profileId).map { it.take(RECENT_SESSIONS) }
+        history(profileId).map { it.take(RECENT_SESSIONS) }
+
+    /** How a workout went, second by second. */
+    suspend fun samples(sessionId: Long): List<SampleRow> = repository.samples(sessionId)
 
     /**
      * Starts [program] for the profile, or for a guest when [profileId] is null, and shows the
@@ -141,6 +148,8 @@ class ZancadaViewModel(
 
             val summary = workout.state.mapNotNull { it.summary }.first()
             val saved = profileId?.let { repository.saveSession(it, summary) }
+            // The home behind the results shows the XP and place just earned.
+            val household = repository.household()
             treadmill = null
             player = null
             workoutScope = null
@@ -149,6 +158,7 @@ class ZancadaViewModel(
             _stopHint.value = false
             // Back from the results returns to where the workout started, not to the workout.
             backStack.remove(Screen.Workout)
+            _household.value = household
             navigate(Screen.Results(summary, saved, profileId))
         }
     }

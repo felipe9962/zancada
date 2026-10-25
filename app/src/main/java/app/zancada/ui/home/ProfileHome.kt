@@ -161,7 +161,7 @@ private fun ProfileSummary(card: ProfileCard, recent: List<Session>, onProgress:
         filled = card.level.filledSegments,
         color = color.color,
         stripe = color.stripe,
-        unfold = true,
+        from = 0,
         segmentSize = DpSize(24.dp, 34.dp),
         gap = 4.dp,
         modifier = Modifier.padding(top = 12.dp),

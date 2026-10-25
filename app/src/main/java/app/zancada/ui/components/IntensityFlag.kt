@@ -1,13 +1,9 @@
 package app.zancada.ui.components
 
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.size
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -37,22 +33,5 @@ fun IntensityFlag(
         Intensity.YELLOW -> Palette.Sun
         Intensity.RED -> Palette.Coral
     }
-    Canvas(modifier.size(size).semantics { contentDescription = label }) {
-        val poleWidth = this.size.width * 0.08f
-        drawLine(pole, Offset(poleWidth / 2, 0f), Offset(poleWidth / 2, this.size.height), strokeWidth = poleWidth)
-
-        // The cloth hangs from the top of the pole, its free edge rippling once.
-        val top = this.size.height * 0.04f
-        val bottom = this.size.height * 0.62f
-        val right = this.size.width
-        val dip = this.size.height * 0.06f
-        val flag = Path().apply {
-            moveTo(poleWidth, top)
-            quadraticTo(right * 0.55f, top - dip, right, top + dip)
-            lineTo(right, bottom + dip)
-            quadraticTo(right * 0.55f, bottom - dip, poleWidth, bottom)
-            close()
-        }
-        drawPath(flag, cloth)
-    }
+    Flag(cloth, modifier.semantics { contentDescription = label }, size, pole)
 }

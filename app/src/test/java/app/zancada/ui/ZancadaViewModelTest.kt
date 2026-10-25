@@ -260,6 +260,38 @@ class ZancadaViewModelTest {
         assertEquals(Screen.Home(id), viewModel.screen.value)
     }
 
+    @Test
+    fun `a saved workout refreshes the household before the results`() = runTest {
+        val id = repository.createProfile("Ana", "🐬", "CORAL", maxKmh = null)
+        viewModel.refreshHousehold()
+        startAndWait(profileId = id)
+        advanceTimeBy(70_000)
+
+        viewModel.finishWorkout()
+        awaitResults()
+
+        val card = viewModel.household.value!!.cards.single()
+        assertTrue(card.weekSeconds >= 60)
+        assertEquals(1, card.rank)
+    }
+
+    @Test
+    fun `the history lists every workout with its samples`() = runTest {
+        val id = repository.createProfile("Ana", "🐬", "CORAL", maxKmh = null)
+        startAndWait(profileId = id)
+        advanceTimeBy(70_000)
+        viewModel.finishWorkout()
+        val results = awaitResults()
+
+        val history = withContext(Dispatchers.Default) {
+            withTimeout(5_000) { viewModel.history(id).first { it.isNotEmpty() } }
+        }
+        val samples = viewModel.samples(history.single().id)
+
+        assertEquals(results.saved!!.sessionId, history.single().id)
+        assertTrue(samples.isNotEmpty())
+    }
+
     private suspend fun startAndWait(profileId: Long?, program: Program? = null) {
         viewModel.startWorkout(profileId, program)
         withContext(Dispatchers.Default) {

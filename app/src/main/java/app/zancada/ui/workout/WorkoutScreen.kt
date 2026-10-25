@@ -61,7 +61,10 @@ import app.zancada.programs.Program
 import app.zancada.treadmill.Phase
 import app.zancada.treadmill.TreadmillKind
 import app.zancada.treadmill.TreadmillState
+import app.zancada.ui.clockTime
+import app.zancada.ui.compact
 import app.zancada.ui.components.IntensityFlag
+import app.zancada.ui.distance
 import app.zancada.ui.programName
 import app.zancada.ui.programTagline
 import app.zancada.ui.theme.Palette
@@ -70,7 +73,6 @@ import app.zancada.workout.QUICK_START
 import app.zancada.workout.WorkoutPlayer
 import app.zancada.workout.WorkoutState
 import java.util.Locale
-import kotlin.math.roundToInt
 
 private val SideMargin = 56.dp
 private val SandHeight = 232.dp
@@ -427,24 +429,3 @@ private val PauseReason.text: Int
 
 /** Always one decimal, so a readout keeps its width as it changes: "5,0". */
 private fun decimal(value: Float, locale: Locale): String = "%.1f".format(locale, value)
-
-/** One decimal only when there is one, for copy that is read as a sentence: "8", "4,5". */
-internal fun compact(value: Float, locale: Locale): String {
-    val tenths = (value * 10).roundToInt()
-    return if (tenths % 10 == 0) (tenths / 10).toString() else "%.1f".format(locale, tenths / 10f)
-}
-
-/** "4:05" under an hour, "1:04:05" from then on. */
-internal fun clockTime(seconds: Int): String {
-    val hours = seconds / 3600
-    val minutes = seconds / 60 % 60
-    val secs = seconds % 60
-    return if (hours > 0) "%d:%02d:%02d".format(Locale.ROOT, hours, minutes, secs) else "%d:%02d".format(Locale.ROOT, minutes, secs)
-}
-
-/** Kilometres with two decimals, marked as estimated when the belt does not report its own. */
-@Composable
-private fun distance(meters: Float, estimated: Boolean, locale: Locale): String {
-    val km = "%.2f".format(locale, meters / 1000f)
-    return stringResource(if (estimated) R.string.distance_estimated else R.string.distance, km)
-}

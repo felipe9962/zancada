@@ -11,8 +11,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -22,10 +24,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.zancada.apps.LaunchableApp
 import app.zancada.apps.allApps
 import app.zancada.apps.featuredApps
+import app.zancada.data.SampleRow
 import app.zancada.ui.apps.AllApps
+import app.zancada.ui.history.HistoryScreen
 import app.zancada.ui.home.ProfileHome
 import app.zancada.ui.picker.ProfilePicker
 import app.zancada.ui.profile.ProfileEditor
+import app.zancada.ui.results.ResultsScreen
 import app.zancada.ui.theme.Palette
 import app.zancada.ui.workout.WorkoutScreen
 import kotlinx.coroutines.Dispatchers
@@ -128,8 +133,33 @@ fun ZancadaRoot(viewModel: ZancadaViewModel) {
                 )
             }
         }
-        // The remaining screens arrive in later tasks.
-        else -> Box(Modifier.fillMaxSize().background(Palette.Sea))
+        is Screen.Results -> {
+            ResultsScreen(
+                summary = current.summary,
+                saved = current.saved,
+                guest = current.profileId == null,
+                profile = household?.cards?.firstOrNull { it.profile.id == current.profileId }?.profile,
+                onContinue = { viewModel.back() },
+            )
+        }
+        is Screen.History -> {
+            val profileId = current.profileId
+            val sessions by remember(profileId) { viewModel.history(profileId) }.collectAsStateWithLifecycle(null)
+            var openId by rememberSaveable(profileId) { mutableStateOf<Long?>(null) }
+            // Keyed by the session they belong to, so a row never shows another one's samples.
+            val loaded by produceState<Pair<Long, List<SampleRow>>?>(null, openId) {
+                value = openId?.let { it to viewModel.samples(it) }
+            }
+            sessions?.let {
+                HistoryScreen(
+                    sessions = it,
+                    openId = openId,
+                    samples = loaded?.takeIf { (id, _) -> id == openId }?.second,
+                    onToggle = { id -> openId = if (openId == id) null else id },
+                    onBack = { viewModel.back() },
+                )
+            } ?: Box(Modifier.fillMaxSize().background(Palette.Sand))
+        }
     }
 }
 

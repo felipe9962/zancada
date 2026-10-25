@@ -29,12 +29,12 @@ import app.zancada.ui.theme.Palette
 import java.time.DayOfWeek
 import java.time.format.TextStyle
 
-/** How long a whole awning takes to unfold, whatever its number of filled segments. */
-private const val UNFOLD_MILLIS = 250
+/** How long an awning takes to unfold, whatever its number of segments to open. */
+internal const val UNFOLD_MILLIS = 250
 
 /**
  * A row of awning segments with a scalloped bottom edge. Filled segments alternate [color]
- * and [stripe]; with [unfold] they open one after another, top down.
+ * and [stripe]; those past [from] open one after another, top down.
  */
 @Composable
 fun Awning(
@@ -43,11 +43,11 @@ fun Awning(
     color: Color,
     modifier: Modifier = Modifier,
     stripe: Color = Palette.Foam,
-    unfold: Boolean = false,
+    from: Int = filled,
     segmentSize: DpSize = DpSize(14.dp, 20.dp),
     gap: Dp = 3.dp,
 ) {
-    val opened = remember(filled, unfold) { Animatable(if (unfold) 0f else filled.toFloat()) }
+    val opened = remember(filled, from) { Animatable(from.toFloat()) }
     LaunchedEffect(opened) {
         opened.animateTo(filled.toFloat(), tween(UNFOLD_MILLIS, easing = LinearEasing))
     }
