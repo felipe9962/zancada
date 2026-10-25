@@ -37,6 +37,8 @@ class ZancadaViewModel(
     val programs: List<Program>,
     private val createTreadmill: suspend (CoroutineScope) -> Treadmill,
     private val clock: Clock,
+    /** Outlives this ViewModel, to stop the belt of a workout it leaves behind. */
+    private val background: CoroutineScope,
 ) : ViewModel() {
     private val backStack = ArrayDeque<Screen>(listOf(Screen.Picker))
     private val _screen = MutableStateFlow<Screen>(Screen.Picker)
@@ -168,6 +170,16 @@ class ZancadaViewModel(
         player?.finish()
     }
 
+    /** Gone for good mid-workout, swiped away say: nothing else would ever stop the belt. */
+    override fun onCleared() {
+        // The workout's scope went with viewModelScope, so the belt is stopped from outside both.
+        val belt = treadmill ?: return
+        background.launch {
+            belt.pause()
+            belt.finish()
+        }
+    }
+
     private fun showStopHint() {
         stopHintJob?.cancel()
         _stopHint.value = true
@@ -191,7 +203,7 @@ class ZancadaViewModel(
         private const val STOP_HINT_MS = 3_000L
 
         fun factory(app: ZancadaApp): ViewModelProvider.Factory = viewModelFactory {
-            initializer { ZancadaViewModel(app.repository, app.programs, app.createTreadmill, Clock.systemDefaultZone()) }
+            initializer { ZancadaViewModel(app.repository, app.programs, app.createTreadmill, Clock.systemDefaultZone(), app.appScope) }
         }
     }
 }

@@ -1,5 +1,9 @@
 package app.zancada.ui
 
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.zancada.data.Repository
@@ -8,6 +12,7 @@ import app.zancada.programs.Program
 import app.zancada.programs.Segment
 import app.zancada.treadmill.Phase
 import app.zancada.treadmill.SimulatedTreadmill
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.filterNotNull
@@ -48,7 +53,13 @@ class ZancadaViewModelTest {
             .allowMainThreadQueries()
             .build()
         repository = Repository(db, Clock.systemDefaultZone())
-        viewModel = ZancadaViewModel(repository, programs = emptyList(), createTreadmill = { SimulatedTreadmill(it) }, Clock.systemDefaultZone())
+        viewModel = ZancadaViewModel(
+            repository,
+            programs = emptyList(),
+            createTreadmill = { SimulatedTreadmill(it) },
+            Clock.systemDefaultZone(),
+            background = CoroutineScope(Dispatchers.Main),
+        )
     }
 
     @After
@@ -203,6 +214,20 @@ class ZancadaViewModelTest {
         assertTrue(viewModel.stopHint.value)
         advanceTimeBy(200)
         assertFalse(viewModel.stopHint.value)
+    }
+
+    @Test
+    fun `a workout whose screen goes away for good stops the belt`() = runTest {
+        val store = ViewModelStore()
+        ViewModelProvider.create(store, viewModelFactory { initializer { viewModel } })[ZancadaViewModel::class]
+        startAndWait(profileId = null)
+        advanceTimeBy(5_000)
+        val belt = viewModel.treadmill!!
+        assertEquals(Phase.RUNNING, belt.state.value.phase)
+
+        store.clear()
+
+        assertEquals(Phase.IDLE, belt.state.value.phase)
     }
 
     @Test

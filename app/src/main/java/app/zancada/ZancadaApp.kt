@@ -33,7 +33,7 @@ class ZancadaApp : Application() {
     }
 
     /** Outlives every screen: the board's session and its safety rules run here. */
-    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     private val boardLazy = lazy { ConsoleBoard(this, appScope) }
     val board: ConsoleBoard by boardLazy
