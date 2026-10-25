@@ -326,8 +326,8 @@ private fun PausedPanel(
             modifier = Modifier.padding(top = 12.dp),
         )
         Row(Modifier.padding(top = 48.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-            // Three hours is the limit: the only way on is to finish.
-            if (reason != PauseReason.TIME_LIMIT) {
+            // Three hours is the limit: the only way on is to finish. Without the key the belt cannot run.
+            if (reason != PauseReason.TIME_LIMIT && reason != PauseReason.SAFETY_KEY) {
                 PauseButton(R.string.action_resume, R.drawable.ic_play_arrow, Palette.Sun, Palette.Sea, onResume)
             }
             PauseButton(R.string.action_finish, icon = null, FoamTint, Palette.Foam, onFinish)
@@ -425,6 +425,7 @@ private val PauseReason.text: Int
         PauseReason.USER -> R.string.pause_user
         PauseReason.BOARD -> R.string.pause_board
         PauseReason.TIME_LIMIT -> R.string.pause_time_limit
+        PauseReason.SAFETY_KEY -> R.string.pause_safety_key
     }
 
 /** Always one decimal, so a readout keeps its width as it changes: "5,0". */

@@ -12,6 +12,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -124,6 +125,25 @@ class BoardTreadmillTest {
         board.push(Feature.WORKOUT_STATE, BoardPhase.READY_TO_START.code.toFloat())
         runCurrent()
         assertEquals(Phase.PAUSED, treadmill.state.value.phase)
+    }
+
+    @Test
+    fun `a workout started with the safety key out waits for it, paused`() = runTest {
+        val (board, treadmill) = treadmillWithSession(Feature.SYSTEM_MODE to SystemMode.KEY_OUT.toFloat())
+
+        treadmill.start(kmh = 3f, incline = 0f)
+        treadmill.resume(kmh = 3f, incline = 0f)
+        runCurrent()
+        assertEquals(Phase.PAUSED, treadmill.state.value.phase)
+        assertTrue(treadmill.state.value.keyOut)
+        assertEquals(emptyList<Pair<Int, Float>>(), board.writes)
+
+        board.push(Feature.SYSTEM_MODE, SystemMode.IDLE.toFloat())
+        runCurrent()
+        assertFalse(treadmill.state.value.keyOut)
+        treadmill.resume(kmh = 3f, incline = 0f)
+        runCurrent()
+        assertEquals(Phase.RUNNING, treadmill.state.value.phase)
     }
 
     @Test

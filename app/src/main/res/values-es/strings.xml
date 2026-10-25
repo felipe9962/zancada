@@ -89,6 +89,7 @@
     <string name="pause_user">Has parado</string>
     <string name="pause_board">Parada con el botón de la cinta</string>
     <string name="pause_time_limit">Llevas 3 horas: toca descansar</string>
+    <string name="pause_safety_key">Vuelve a poner la llave de seguridad</string>
     <string name="simulation_chip">Simulación: la cinta no se mueve</string>
     <string name="guide_set">Pon %1$s km/h y %2$s %%</string>
     <string name="notice_in">En %1$d s: %2$s km/h · %3$s %%</string>

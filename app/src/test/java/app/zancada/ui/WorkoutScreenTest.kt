@@ -97,6 +97,15 @@ class WorkoutScreenTest {
     }
 
     @Test
+    fun `with the safety key out it asks for the key and cannot resume`() {
+        paint(paused(PauseReason.SAFETY_KEY))
+
+        composeRule.onNodeWithText("Vuelve a poner la llave de seguridad").assertExists()
+        composeRule.onNodeWithText("Reanudar").assertDoesNotExist()
+        composeRule.onNodeWithText("Terminar").assertExists()
+    }
+
+    @Test
     fun `the pause says why and resumes`() {
         paint(paused(PauseReason.BOARD))
 

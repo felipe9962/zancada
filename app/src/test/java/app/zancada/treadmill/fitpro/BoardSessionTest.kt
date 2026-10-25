@@ -120,6 +120,17 @@ class BoardSessionTest {
     }
 
     @Test
+    fun `with the safety key out nothing is sent to move the belt`() = runTest {
+        val (board, session) = connect(Feature.SYSTEM_MODE to SystemMode.KEY_OUT.toFloat())
+        check(session.open())
+        board.clearSent()
+
+        assertFalse(session.run(kph = 3f, grade = 0f))
+        assertEquals(emptyList<Pair<Int, Float>>(), board.writes)
+        assertNull(session.state.value.fault)
+    }
+
+    @Test
     fun `a write with no reply in one second pauses the belt once and reports a fault`() = runTest {
         val (board, session) = opened()
         board.silent = true

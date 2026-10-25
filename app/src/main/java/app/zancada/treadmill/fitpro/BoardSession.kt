@@ -46,6 +46,9 @@ data class BoardState(
     /** The belt is moving or about to: anything that must be paused before the app lets go. */
     val moving: Boolean get() = phase in MOVING
 
+    /** The safety key is out; what the board then does to the belt is not measured yet. */
+    val keyOut: Boolean get() = values[Feature.SYSTEM_MODE] == SystemMode.KEY_OUT.toFloat()
+
     companion object {
         val MOVING = setOf(BoardPhase.WARM_UP, BoardPhase.RUNNING, BoardPhase.COOL_DOWN)
     }
@@ -346,7 +349,8 @@ class BoardSession(
             }
     }
 
-    private fun usable() = state.value.fault == null && state.value.link != LinkState.OFFLINE
+    /** Nothing that moves the belt is sent with a fault, without the board or without the safety key. */
+    private fun usable() = state.value.run { fault == null && link != LinkState.OFFLINE && !keyOut }
 
     private fun clampKph(kph: Float): Float =
         kph.clampTo(state.value.values[Feature.MIN_KPH] ?: 0f, state.value.values[Feature.MAX_KPH] ?: FALLBACK_MAX_KPH)

@@ -21,7 +21,7 @@ import java.time.Instant
 /** The program id stored for a workout without a program. */
 const val QUICK_START = "quick"
 
-enum class PauseReason { USER, BOARD, TIME_LIMIT }
+enum class PauseReason { USER, BOARD, TIME_LIMIT, SAFETY_KEY }
 
 /** The next segment's settings, announced [inSeconds] before they are sent. */
 data class Notice(val kmh: Float, val incline: Float, val inSeconds: Int)
@@ -157,7 +157,12 @@ class WorkoutPlayer(
     }
 
     private fun publish(belt: TreadmillState) {
-        val pause = pauseReason.takeIf { belt.phase == Phase.PAUSED }
+        val pause = when {
+            belt.phase != Phase.PAUSED -> null
+            pauseReason == PauseReason.TIME_LIMIT -> PauseReason.TIME_LIMIT
+            belt.keyOut -> PauseReason.SAFETY_KEY
+            else -> pauseReason
+        }
         if (program == null) {
             _state.update { it.copy(treadmill = belt, pause = pause) }
             return

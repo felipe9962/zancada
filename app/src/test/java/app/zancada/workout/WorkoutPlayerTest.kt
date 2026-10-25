@@ -8,10 +8,12 @@ import app.zancada.treadmill.GuideTreadmill
 import app.zancada.treadmill.Phase
 import app.zancada.treadmill.SimulatedTreadmill
 import app.zancada.treadmill.Treadmill
+import app.zancada.treadmill.fitpro.BoardPhase
 import app.zancada.treadmill.fitpro.BoardSession
 import app.zancada.treadmill.fitpro.BoardTreadmill
 import app.zancada.treadmill.fitpro.FakeBoard
 import app.zancada.treadmill.fitpro.Feature
+import app.zancada.treadmill.fitpro.SystemMode
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -232,5 +234,31 @@ class WorkoutPlayerTest {
         runCurrent()
         assertEquals(Phase.RUNNING, treadmill.state.value.phase)
         assertEquals(3f, treadmill.state.value.kmh)
+    }
+
+    @Test
+    fun `the safety key pulled mid-run pauses until it is back`() = runTest {
+        val board = FakeBoard()
+        val session = BoardSession(board, backgroundScope).also { board.session = it }
+        check(session.open())
+        val (treadmill, player) = playerOn(BoardTreadmill(session, backgroundScope), null)
+        player.begin()
+        runCurrent()
+
+        board.push(Feature.SYSTEM_MODE, SystemMode.KEY_OUT.toFloat())
+        board.push(Feature.WORKOUT_STATE, BoardPhase.PAUSED.code.toFloat())
+        runCurrent()
+        assertEquals(PauseReason.SAFETY_KEY, player.state.value.pause)
+        board.clearSent()
+        player.resume()
+        runCurrent()
+        assertEquals(emptyList<Pair<Int, Float>>(), board.writes)
+
+        board.push(Feature.SYSTEM_MODE, SystemMode.IDLE.toFloat())
+        runCurrent()
+        assertEquals(PauseReason.BOARD, player.state.value.pause)
+        player.resume()
+        runCurrent()
+        assertEquals(Phase.RUNNING, treadmill.state.value.phase)
     }
 }

@@ -95,6 +95,7 @@
     <string name="pause_user">You stopped</string>
     <string name="pause_board">Stopped with the treadmill\'s button</string>
     <string name="pause_time_limit">3 hours in: time to rest</string>
+    <string name="pause_safety_key">Put the safety key back</string>
     <string name="simulation_chip">Simulation: the belt doesn\'t move</string>
     <string name="guide_set">Set %1$s km/h and %2$s %%</string>
     <string name="notice_in">In %1$d s: %2$s km/h · %3$s %%</string>

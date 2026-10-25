@@ -71,7 +71,12 @@ class BoardTreadmill(
         try {
             if (!session.ensureOpen()) return
             began.value = true
-            if (!stopped) run(kmh, incline)
+            when {
+                stopped -> Unit
+                // The workout waits, paused, for the key.
+                session.state.value.keyOut -> held.value = true
+                else -> run(kmh, incline)
+            }
         } finally {
             starting = false
         }
@@ -101,7 +106,8 @@ class BoardTreadmill(
     }
 
     override suspend fun resume(kmh: Float, incline: Float) {
-        if (current().phase == Phase.PAUSED) run(kmh, incline)
+        // With the key out the run would be refused, and the pause must hold until it is back.
+        if (current().phase == Phase.PAUSED && !session.state.value.keyOut) run(kmh, incline)
     }
 
     override suspend fun finish() {
@@ -135,6 +141,7 @@ class BoardTreadmill(
             seconds = board.runningSeconds,
             meters = board.runningMeters,
             error = failure,
+            keyOut = board.keyOut,
         )
     }
 

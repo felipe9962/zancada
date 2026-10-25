@@ -19,6 +19,8 @@ data class TreadmillState(
     val seconds: Int = 0,
     val meters: Float = 0f,
     val error: String? = null,
+    /** The safety key is out: the belt cannot run until it is back. */
+    val keyOut: Boolean = false,
 )
 
 data class Limits(val minKmh: Float, val maxKmh: Float, val minIncline: Float, val maxIncline: Float) {
