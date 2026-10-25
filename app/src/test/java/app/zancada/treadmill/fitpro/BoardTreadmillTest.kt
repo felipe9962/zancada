@@ -29,6 +29,16 @@ class BoardTreadmillTest {
     }
 
     @Test
+    fun `limits the board reports the wrong way round still clamp`() = runTest {
+        val (_, treadmill, _) = treadmillWithSession(
+            Feature.MIN_KPH to 5f, Feature.MAX_KPH to 3f, Feature.MIN_GRADE to 2f, Feature.MAX_GRADE to -1f,
+        )
+
+        assertEquals(5f, treadmill.limits.clampKmh(4f))
+        assertEquals(2f, treadmill.limits.clampIncline(0f))
+    }
+
+    @Test
     fun `starting runs the belt and the state follows the board`() = runTest {
         val (board, treadmill) = treadmill()
 

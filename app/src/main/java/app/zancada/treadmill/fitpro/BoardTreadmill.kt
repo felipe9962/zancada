@@ -159,15 +159,20 @@ class BoardTreadmill(
 
         val AT_REST = setOf(BoardPhase.NONE, BoardPhase.READY_TO_START, BoardPhase.PAUSED, BoardPhase.RESULTS)
 
-        /** The board's limits, rounded to the tenths the screen shows; the board reports 1.499 km/h. */
+        /**
+         * The board's limits, rounded to the tenths the screen shows; the board reports 1.499 km/h.
+         * A maximum below its minimum is raised to it, so clamping never throws.
+         */
         fun limitsOf(board: BoardState): Limits {
             val fallback = Limits.LARGE_X
             fun read(feature: Int, default: Float) = board.values[feature]?.let { (it * 10).roundToInt() / 10f } ?: default
+            val minKmh = read(Feature.MIN_KPH, fallback.minKmh)
+            val minIncline = read(Feature.MIN_GRADE, fallback.minIncline)
             return Limits(
-                minKmh = read(Feature.MIN_KPH, fallback.minKmh),
-                maxKmh = read(Feature.MAX_KPH, fallback.maxKmh),
-                minIncline = read(Feature.MIN_GRADE, fallback.minIncline),
-                maxIncline = read(Feature.MAX_GRADE, fallback.maxIncline),
+                minKmh = minKmh,
+                maxKmh = read(Feature.MAX_KPH, fallback.maxKmh).coerceAtLeast(minKmh),
+                minIncline = minIncline,
+                maxIncline = read(Feature.MAX_GRADE, fallback.maxIncline).coerceAtLeast(minIncline),
             )
         }
     }

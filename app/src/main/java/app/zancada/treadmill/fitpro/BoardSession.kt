@@ -349,10 +349,13 @@ class BoardSession(
     private fun usable() = state.value.fault == null && state.value.link != LinkState.OFFLINE
 
     private fun clampKph(kph: Float): Float =
-        kph.coerceIn(state.value.values[Feature.MIN_KPH] ?: 0f, state.value.values[Feature.MAX_KPH] ?: FALLBACK_MAX_KPH)
+        kph.clampTo(state.value.values[Feature.MIN_KPH] ?: 0f, state.value.values[Feature.MAX_KPH] ?: FALLBACK_MAX_KPH)
 
     private fun clampGrade(grade: Float): Float =
-        grade.coerceIn(state.value.values[Feature.MIN_GRADE] ?: 0f, state.value.values[Feature.MAX_GRADE] ?: 0f)
+        grade.clampTo(state.value.values[Feature.MIN_GRADE] ?: 0f, state.value.values[Feature.MAX_GRADE] ?: 0f)
+
+    /** A board that reports its limits the wrong way round gets its minimum, rather than a crash. */
+    private fun Float.clampTo(min: Float, max: Float): Float = coerceIn(min, max.coerceAtLeast(min))
 
     private enum class Outcome { OK, TIMEOUT, ERROR, NOT_SENT, INTERRUPTED }
 

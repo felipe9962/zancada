@@ -241,6 +241,17 @@ class BoardSessionTest {
     }
 
     @Test
+    fun `limits the board reports the wrong way round clamp instead of throwing`() = runTest {
+        val (board, session) = connect(
+            Feature.MIN_KPH to 5f, Feature.MAX_KPH to 3f, Feature.MIN_GRADE to 2f, Feature.MAX_GRADE to -1f,
+        )
+        check(session.open())
+
+        assertTrue(session.run(kph = 4f, grade = 0f))
+        assertEquals(listOf(Feature.TARGET_KPH to 5f, Feature.TARGET_GRADE to 2f), board.writes.takeLast(2))
+    }
+
+    @Test
     fun `pause stops the run sequence it interrupts`() = runTest {
         val (board, session) = opened()
         val start = backgroundScope.launch { session.run(kph = 3f, grade = 2f) }
