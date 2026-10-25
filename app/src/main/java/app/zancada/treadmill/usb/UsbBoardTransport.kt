@@ -87,13 +87,11 @@ class UsbBoardTransport(
         return current.connection.bulkTransfer(current.output, frame, frame.size, WRITE_TIMEOUT_MS) == frame.size
     }
 
-    private fun read(from: Line, onPacket: (ByteArray) -> Unit) {
-        val buffer = ByteArray(PACKET_SIZE)
-        while (line === from) {
-            val count = from.connection.bulkTransfer(from.input, buffer, buffer.size, READ_TIMEOUT_MS)
-            if (count > 1 && buffer[0].toInt() != 0) onPacket(buffer.copyOf(count))
-        }
-    }
+    private fun read(from: Line, onPacket: (ByteArray) -> Unit) = readPackets(
+        isOpen = { line === from },
+        read = { buffer -> from.connection.bulkTransfer(from.input, buffer, buffer.size, READ_TIMEOUT_MS) },
+        onPacket = onPacket,
+    )
 
     private fun failed(reason: String): Boolean {
         log("USB: $reason")
@@ -104,10 +102,30 @@ class UsbBoardTransport(
         const val VENDOR_ID = 0x213C
         const val PRODUCT_ID = 3
 
-        private const val PACKET_SIZE = 64
         private const val READ_TIMEOUT_MS = 200
         private const val WRITE_TIMEOUT_MS = 1_000
         private const val CLOSE_WAIT_MS = 1_000L
         private const val EMERGENCY_LOCK_MS = 300L
+    }
+}
+
+private const val PACKET_SIZE = 64
+private const val FAILED_READ_REST_MS = 10L
+
+/**
+ * Reads packets while [isOpen], handing on each one that carries a frame. A dead connection fails
+ * every read at once, so a failed read rests a moment before the next instead of spinning.
+ */
+internal fun readPackets(
+    isOpen: () -> Boolean,
+    read: (ByteArray) -> Int,
+    onPacket: (ByteArray) -> Unit,
+    rest: (Long) -> Unit = Thread::sleep,
+) {
+    val buffer = ByteArray(PACKET_SIZE)
+    while (isOpen()) {
+        val count = read(buffer)
+        if (count < 0) rest(FAILED_READ_REST_MS)
+        if (count > 1 && buffer[0].toInt() != 0) onPacket(buffer.copyOf(count))
     }
 }
