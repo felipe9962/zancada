@@ -1,0 +1,168 @@
+package app.zancada.workout
+
+import app.zancada.programs.Caps
+import app.zancada.programs.Program
+import app.zancada.programs.Segment
+import app.zancada.treadmill.GuideTreadmill
+import app.zancada.treadmill.Phase
+import app.zancada.treadmill.SimulatedTreadmill
+import app.zancada.treadmill.Treadmill
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
+
+class WorkoutPlayerTest {
+    private val twoSegments = listOf(Segment(10, 4f, 0f), Segment(10, 6f, 2f))
+    private val clock = Clock.fixed(Instant.parse("2026-10-25T17:00:00Z"), ZoneOffset.UTC)
+
+    private fun TestScope.player(segments: List<Segment>?, guest: Boolean = false) =
+        playerOn(SimulatedTreadmill(backgroundScope), segments, guest)
+
+    private fun <T : Treadmill> TestScope.playerOn(
+        treadmill: T,
+        segments: List<Segment>?,
+        guest: Boolean = false,
+    ): Pair<T, WorkoutPlayer> {
+        val program = segments?.let { Program("test", it) }
+        val caps = Caps.forProfile(treadmill.limits, profileMaxKmh = null, guest = guest)
+        return treadmill to WorkoutPlayer(treadmill, program, caps, clock, backgroundScope)
+    }
+
+    @Test
+    fun `quick start walks at 3 kmh on the flat`() = runTest {
+        val (treadmill, player) = player(null)
+        player.begin()
+        advanceTimeBy(400)
+
+        assertEquals(3f, treadmill.state.value.kmh)
+        assertEquals(0f, treadmill.state.value.incline)
+    }
+
+    @Test
+    fun `a notice comes five seconds before the next segment`() = runTest {
+        val (treadmill, player) = player(twoSegments)
+        player.begin()
+
+        advanceTimeBy(4_050)
+        assertNull(player.state.value.notice)
+        advanceTimeBy(1_000)
+        assertEquals(Notice(kmh = 6f, incline = 2f, inSeconds = 5), player.state.value.notice)
+        advanceTimeBy(5_000)
+        assertEquals(1, player.state.value.segment)
+        assertEquals(6f, treadmill.state.value.kmh)
+    }
+
+    @Test
+    fun `adjusting the pace carries into the next segment`() = runTest {
+        val (treadmill, player) = player(twoSegments)
+        player.begin()
+        advanceTimeBy(3_050)
+        player.adjustKmh(+0.5f)
+
+        assertEquals(4.5f, treadmill.state.value.kmh)
+        advanceTimeBy(7_000)
+        assertEquals(6.5f, treadmill.state.value.kmh)
+    }
+
+    @Test
+    fun `a guest is held to the guest cap`() = runTest {
+        val (treadmill, player) = player(listOf(Segment(60, 12f, 0f)), guest = true)
+        player.begin()
+        advanceTimeBy(400)
+
+        assertEquals(10f, treadmill.state.value.kmh)
+    }
+
+    @Test
+    fun `the physical STOP freezes the program`() = runTest {
+        val (treadmill, player) = player(twoSegments)
+        player.begin()
+        advanceTimeBy(3_050)
+        treadmill.pressStop()
+        advanceTimeBy(5_000)
+
+        assertEquals(PauseReason.BOARD, player.state.value.pause)
+        assertEquals(17, player.state.value.totalRemainingS)
+    }
+
+    @Test
+    fun `pausing by hand is not mistaken for the board`() = runTest {
+        val (treadmill, player) = player(twoSegments)
+        player.begin()
+        advanceTimeBy(3_050)
+        player.pause()
+        runCurrent()
+        assertEquals(PauseReason.USER, player.state.value.pause)
+
+        player.resume()
+        advanceTimeBy(400)
+        assertEquals(Phase.RUNNING, treadmill.state.value.phase)
+        assertEquals(4f, treadmill.state.value.kmh)
+        assertNull(player.state.value.pause)
+    }
+
+    @Test
+    fun `three hours of running pauses for good`() = runTest {
+        val (treadmill, player) = player(null)
+        player.begin()
+        advanceTimeBy(10_800_050)
+
+        assertEquals(Phase.PAUSED, treadmill.state.value.phase)
+        assertEquals(PauseReason.TIME_LIMIT, player.state.value.pause)
+        player.resume()
+        assertEquals(Phase.PAUSED, treadmill.state.value.phase)
+    }
+
+    @Test
+    fun `the program ends on its own and returns the belt to idle`() = runTest {
+        val (treadmill, player) = player(twoSegments)
+        player.begin()
+        advanceTimeBy(20_100)
+
+        val summary = player.state.value.summary!!
+        assertEquals(20, summary.seconds)
+        assertEquals(Phase.IDLE, treadmill.state.value.phase)
+        assertEquals(true, summary.estimated)
+    }
+
+    @Test
+    fun `metrics follow the belt`() = runTest {
+        val (_, player) = player(listOf(Segment(10, 3.6f, 10f)))
+        player.begin()
+        advanceTimeBy(10_100)
+
+        val summary = player.state.value.summary!!
+        assertEquals(10f, summary.meters, 0.05f)
+        assertEquals(3.6f, summary.averageKmh, 0.01f)
+        assertEquals(listOf(5, 10), summary.samples.map { it.second })
+        assertTrue(summary.ascentM > 0f)
+    }
+
+    @Test
+    fun `guide mode counts the ascent from the set incline`() = runTest {
+        val (_, player) = playerOn(GuideTreadmill(backgroundScope), listOf(Segment(10, 3.6f, 10f)))
+        player.begin()
+        advanceTimeBy(10_100)
+
+        assertEquals(1f, player.state.value.summary!!.ascentM, 0.05f)
+    }
+
+    @Test
+    fun `a board error closes the workout with its message`() = runTest {
+        val (treadmill, player) = player(twoSegments)
+        player.begin()
+        advanceTimeBy(2_050)
+        treadmill.forceError("no reply")
+        runCurrent()
+
+        assertEquals("no reply", player.state.value.summary?.error)
+    }
+}

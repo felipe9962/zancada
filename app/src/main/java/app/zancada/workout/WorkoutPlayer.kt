@@ -1,0 +1,269 @@
+package app.zancada.workout
+
+import app.zancada.programs.Caps
+import app.zancada.programs.Program
+import app.zancada.programs.Segment
+import app.zancada.treadmill.Phase
+import app.zancada.treadmill.Treadmill
+import app.zancada.treadmill.TreadmillKind
+import app.zancada.treadmill.TreadmillState
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.time.Clock
+import java.time.Instant
+
+/** The program id stored for a workout without a program. */
+const val QUICK_START = "quick"
+
+enum class PauseReason { USER, BOARD, TIME_LIMIT }
+
+/** The next segment's settings, announced [inSeconds] before they are sent. */
+data class Notice(val kmh: Float, val incline: Float, val inSeconds: Int)
+
+data class WorkoutState(
+    val treadmill: TreadmillState,
+    val segment: Int? = null,
+    val segmentRemainingS: Int? = null,
+    val totalRemainingS: Int? = null,
+    val notice: Notice? = null,
+    val pause: PauseReason? = null,
+    val summary: Summary? = null,
+)
+
+/**
+ * Plays a [program] on a [treadmill], or a quick start when [program] is null.
+ * The program advances with the belt's own seconds, so it freezes whenever the belt stops.
+ */
+class WorkoutPlayer(
+    private val treadmill: Treadmill,
+    private val program: Program?,
+    private val caps: Caps,
+    private val clock: Clock,
+    private val scope: CoroutineScope,
+) {
+    private val segmentEnds: List<Int> =
+        program?.segments?.runningFold(0) { end, segment -> end + segment.durationS }?.drop(1).orEmpty()
+
+    private val _state = MutableStateFlow(initialState())
+    val state: StateFlow<WorkoutState> = _state.asStateFlow()
+
+    private val metrics = Metrics()
+    private var startedAt: Instant? = null
+    private var closing = false
+    private var pauseRequested = false
+    private var pauseReason: PauseReason? = null
+    private var segmentIndex = 0
+    private var commandedKmh = 0f
+    private var commandedIncline = 0f
+    private var kmhOffset = 0f
+    private var inclineOffset = 0f
+
+    init {
+        scope.launch { treadmill.state.collect(::onState) }
+    }
+
+    fun begin() {
+        if (startedAt != null) return
+        startedAt = clock.instant()
+        val first = program?.segments?.firstOrNull()
+        commandedKmh = caps.clampKmh(first?.kmh ?: QUICK_START_KMH)
+        commandedIncline = caps.clampIncline(first?.incline ?: QUICK_START_INCLINE)
+        command { treadmill.start(commandedKmh, commandedIncline) }
+    }
+
+    fun pause() {
+        if (isRunning()) requestPause(PauseReason.USER)
+    }
+
+    fun resume() {
+        if (startedAt == null || closing || pauseReason == PauseReason.TIME_LIMIT) return
+        if (treadmill.state.value.phase != Phase.PAUSED) return
+        command { treadmill.resume(commandedKmh, commandedIncline) }
+    }
+
+    fun finish() {
+        if (startedAt != null) close(error = null)
+    }
+
+    /** Moves the speed "at my pace"; the change carries into every later segment. */
+    fun adjustKmh(delta: Float) {
+        if (!isRunning()) return
+        val kmh = caps.clampKmh(commandedKmh + delta)
+        kmhOffset += kmh - commandedKmh
+        commandedKmh = kmh
+        command { treadmill.setKmh(kmh) }
+    }
+
+    /** Moves the incline "at my pace"; the change carries into every later segment. */
+    fun adjustIncline(delta: Float) {
+        if (!isRunning()) return
+        val incline = caps.clampIncline(commandedIncline + delta)
+        inclineOffset += incline - commandedIncline
+        commandedIncline = incline
+        command { treadmill.setIncline(incline) }
+    }
+
+    private fun onState(belt: TreadmillState) {
+        if (startedAt == null || closing) {
+            _state.update { it.copy(treadmill = belt) }
+            return
+        }
+        metrics.add(belt)
+        when (belt.phase) {
+            Phase.RUNNING -> if (!pauseRequested) pauseReason = null
+            Phase.PAUSED -> {
+                if (!pauseRequested) pauseReason = PauseReason.BOARD
+                pauseRequested = false
+            }
+            Phase.ERROR -> return close(belt.error ?: "board error")
+            Phase.IDLE -> if (metrics.seconds > 0) return close(error = null)
+        }
+        publish(belt)
+
+        if (program != null && belt.seconds >= program.durationS) return close(error = null)
+        if (belt.phase == Phase.RUNNING && belt.seconds >= TIME_LIMIT_SECONDS) {
+            requestPause(PauseReason.TIME_LIMIT)
+        }
+        val index = segmentAt(belt.seconds)
+        if (program != null && index != segmentIndex) {
+            segmentIndex = index
+            commandedKmh = targetKmh(program.segments[index])
+            commandedIncline = targetIncline(program.segments[index])
+            command {
+                treadmill.setKmh(commandedKmh)
+                treadmill.setIncline(commandedIncline)
+            }
+        }
+    }
+
+    private fun publish(belt: TreadmillState) {
+        val pause = pauseReason.takeIf { belt.phase == Phase.PAUSED }
+        if (program == null) {
+            _state.update { it.copy(treadmill = belt, pause = pause) }
+            return
+        }
+        val index = segmentAt(belt.seconds)
+        val segmentRemaining = (segmentEnds[index] - belt.seconds).coerceAtLeast(0)
+        val notice = program.segments.getOrNull(index + 1)
+            ?.takeIf { segmentRemaining <= NOTICE_SECONDS }
+            ?.let { Notice(targetKmh(it), targetIncline(it), segmentRemaining) }
+        _state.update {
+            it.copy(
+                treadmill = belt,
+                segment = index,
+                segmentRemainingS = segmentRemaining,
+                totalRemainingS = (program.durationS - belt.seconds).coerceAtLeast(0),
+                notice = notice,
+                pause = pause,
+            )
+        }
+    }
+
+    private fun requestPause(reason: PauseReason) {
+        pauseRequested = true
+        pauseReason = reason
+        command { treadmill.pause() }
+    }
+
+    /** Stops the belt, writes the [Summary] and hands the belt back idle. Runs once. */
+    private fun close(error: String?) {
+        if (closing) return
+        closing = true
+        pauseRequested = true
+        command {
+            metrics.add(treadmill.state.value)
+            treadmill.pause()
+            metrics.add(treadmill.state.value)
+            val summary = summarize(error)
+            treadmill.finish()
+            _state.update {
+                it.copy(treadmill = treadmill.state.value, notice = null, pause = null, summary = summary)
+            }
+        }
+    }
+
+    private fun summarize(error: String?) = Summary(
+        programId = program?.id ?: QUICK_START,
+        start = checkNotNull(startedAt),
+        end = clock.instant(),
+        seconds = metrics.seconds,
+        meters = metrics.meters,
+        estimated = treadmill.kind != TreadmillKind.REAL,
+        ascentM = metrics.ascentM,
+        averageKmh = metrics.averageKmh,
+        maxKmh = metrics.maxKmh,
+        samples = metrics.samples.toList(),
+        error = error,
+    )
+
+    private fun isRunning() = startedAt != null && !closing && treadmill.state.value.phase == Phase.RUNNING
+
+    private fun segmentAt(second: Int): Int =
+        segmentEnds.indexOfFirst { second < it }.let { if (it < 0) segmentEnds.lastIndex.coerceAtLeast(0) else it }
+
+    private fun targetKmh(segment: Segment) = caps.clampKmh(segment.kmh + kmhOffset)
+
+    private fun targetIncline(segment: Segment) = caps.clampIncline(segment.incline + inclineOffset)
+
+    private fun initialState(): WorkoutState {
+        val belt = treadmill.state.value
+        if (program == null) return WorkoutState(belt)
+        return WorkoutState(
+            treadmill = belt,
+            segment = 0,
+            segmentRemainingS = segmentEnds.firstOrNull() ?: 0,
+            totalRemainingS = program.durationS,
+        )
+    }
+
+    /** Runs a belt command right away, so a tap reaches the belt before the next frame. */
+    private fun command(block: suspend () -> Unit) {
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { block() }
+    }
+
+    companion object {
+        const val KMH_STEP = 0.5f
+        const val INCLINE_STEP = 1f
+        const val NOTICE_SECONDS = 5
+        const val TIME_LIMIT_SECONDS = 10_800
+        const val SAMPLE_SECONDS = 5
+        const val QUICK_START_KMH = 3f
+        const val QUICK_START_INCLINE = 0f
+    }
+}
+
+/** Running totals, updated once per new belt second. */
+private class Metrics {
+    var seconds = 0
+        private set
+    var meters = 0f
+        private set
+    var maxKmh = 0f
+        private set
+    var ascentM = 0f
+        private set
+    val samples = mutableListOf<Sample>()
+    private var kmhSeconds = 0f
+
+    val averageKmh: Float get() = if (seconds == 0) 0f else kmhSeconds / seconds
+
+    fun add(belt: TreadmillState) {
+        if (belt.phase == Phase.RUNNING) maxKmh = maxOf(maxKmh, belt.kmh)
+        if (belt.seconds <= seconds) return
+        val elapsed = belt.seconds - seconds
+        val distance = (belt.meters - meters).coerceAtLeast(0f)
+        kmhSeconds += belt.kmh * elapsed
+        ascentM += distance * belt.incline.coerceAtLeast(0f) / 100f
+        if (belt.seconds / WorkoutPlayer.SAMPLE_SECONDS > seconds / WorkoutPlayer.SAMPLE_SECONDS) {
+            val second = belt.seconds - belt.seconds % WorkoutPlayer.SAMPLE_SECONDS
+            samples += Sample(second, belt.kmh, belt.incline)
+        }
+        seconds = belt.seconds
+        meters = belt.meters
+    }
+}
