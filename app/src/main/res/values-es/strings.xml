@@ -118,4 +118,6 @@
     <string name="history_speed">Velocidad</string>
     <string name="history_incline">Pendiente</string>
     <string name="history_route_description">Velocidad y pendiente del entreno</string>
+    <string name="board_channel">Conexión con la cinta</string>
+    <string name="board_notification">Conectada a la cinta</string>
 </resources>

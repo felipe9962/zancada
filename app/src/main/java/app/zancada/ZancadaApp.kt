@@ -8,7 +8,11 @@ import app.zancada.programs.Program
 import app.zancada.programs.parsePrograms
 import app.zancada.treadmill.SimulatedTreadmill
 import app.zancada.treadmill.Treadmill
+import app.zancada.treadmill.fitpro.BoardTreadmill
+import app.zancada.treadmill.usb.ConsoleBoard
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import java.time.Clock
 
 class ZancadaApp : Application() {
@@ -21,6 +25,18 @@ class ZancadaApp : Application() {
         assets.open("programs.json").bufferedReader().use { parsePrograms(it.readText()) }
     }
 
-    /** Simulated until the motor board's USB link lands in phase 2. */
-    val createTreadmill: (CoroutineScope) -> Treadmill = { SimulatedTreadmill(it) }
+    /** Outlives every screen: the board's session and its safety rules run here. */
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    val board: ConsoleBoard by lazy { ConsoleBoard(this, appScope) }
+
+    /** The real belt whenever the board is plugged in, even if it cannot be used; the simulator only away from the console. */
+    val createTreadmill: suspend (CoroutineScope) -> Treadmill = { scope ->
+        if (board.present) {
+            board.ensureOpen()
+            BoardTreadmill(board.session, scope)
+        } else {
+            SimulatedTreadmill(scope)
+        }
+    }
 }

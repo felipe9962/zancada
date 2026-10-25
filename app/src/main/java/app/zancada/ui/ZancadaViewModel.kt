@@ -35,7 +35,7 @@ import java.time.Clock
 class ZancadaViewModel(
     private val repository: Repository,
     val programs: List<Program>,
-    private val createTreadmill: (CoroutineScope) -> Treadmill,
+    private val createTreadmill: suspend (CoroutineScope) -> Treadmill,
     private val clock: Clock,
 ) : ViewModel() {
     private val backStack = ArrayDeque<Screen>(listOf(Screen.Picker))

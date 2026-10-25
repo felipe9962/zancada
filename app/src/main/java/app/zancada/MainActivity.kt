@@ -8,6 +8,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.lifecycle.lifecycleScope
+import app.zancada.treadmill.usb.TreadmillService
 import app.zancada.ui.ZancadaRoot
 import app.zancada.ui.ZancadaViewModel
 import app.zancada.ui.theme.ZancadaTheme
@@ -34,6 +35,11 @@ class MainActivity : ComponentActivity() {
         setContent {
             ZancadaTheme { ZancadaRoot(viewModel) }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if ((application as ZancadaApp).board.present) TreadmillService.start(this)
     }
 
     private companion object {

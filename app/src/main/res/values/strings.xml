@@ -127,4 +127,6 @@
     <string name="history_speed">Speed</string>
     <string name="history_incline">Incline</string>
     <string name="history_route_description">Speed and incline over the workout</string>
+    <string name="board_channel">Treadmill connection</string>
+    <string name="board_notification">Connected to the treadmill</string>
 </resources>

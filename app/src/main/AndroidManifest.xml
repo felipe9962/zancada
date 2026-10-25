@@ -9,6 +9,13 @@
         </intent>
     </queries>
 
+    <!-- Keeps the process alive while the belt is under its control. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <uses-feature android:name="android.hardware.usb.host" android:required="false" />
+
     <application
         android:name=".ZancadaApp"
         android:allowBackup="false"
@@ -42,6 +49,26 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity-alias>
+
+        <service
+            android:name=".treadmill.usb.TreadmillService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
+
+        <!-- With "always" ticked once, the system hands the board to Zancada at every boot. -->
+        <activity
+            android:name=".treadmill.usb.UsbAttachActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"
+                android:resource="@xml/device_filter" />
+        </activity>
     </application>
 
 </manifest>
