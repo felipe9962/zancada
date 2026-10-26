@@ -1,5 +1,7 @@
 package app.zancada.ui
 
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -62,6 +64,7 @@ class WorkoutScreenTest {
         stopHint: Boolean = false,
         bpm: Int? = null,
         monitor: MonitorStatus = MonitorStatus.None,
+        monitorPicker: (@Composable () -> Unit)? = null,
     ) = composeRule.setContent {
         ZancadaTheme {
             WorkoutScreen(
@@ -77,6 +80,7 @@ class WorkoutScreenTest {
                 bpm = bpm,
                 monitor = monitor,
                 onPulse = { pulseTapped = true },
+                monitorPicker = monitorPicker,
             )
         }
     }
@@ -233,6 +237,23 @@ class WorkoutScreenTest {
         paint(running, monitor = MonitorStatus.Unavailable)
 
         composeRule.onNodeWithText("Sin Bluetooth").assertExists()
+    }
+
+    @Test
+    fun `the monitor list takes the readouts' place and leaves STOP where it is`() {
+        paint(running, monitorPicker = { Text("Lista de pulsómetros") })
+
+        composeRule.onNodeWithText("Lista de pulsómetros").assertExists()
+        composeRule.onNodeWithText("Pulso").assertDoesNotExist()
+        composeRule.onNodeWithText("STOP").assertExists()
+    }
+
+    @Test
+    fun `a pause takes over from the monitor list`() {
+        paint(paused(PauseReason.BOARD), monitorPicker = { Text("Lista de pulsómetros") })
+
+        composeRule.onNodeWithText("Reanudar").assertExists()
+        composeRule.onNodeWithText("Lista de pulsómetros").assertDoesNotExist()
     }
 
     @Test

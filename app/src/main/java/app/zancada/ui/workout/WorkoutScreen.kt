@@ -86,7 +86,8 @@ private val SeaMuted = Palette.Sea.copy(alpha = 0.72f)
 /**
  * The workout, readable at arm's length from the belt: time in the middle, speed and incline on
  * either side with their buttons, the route on the sand. STOP never moves, and the pause keeps
- * its buttons far from it, so a second press on STOP cannot resume.
+ * its buttons far from it, so a second press on STOP cannot resume. [monitorPicker], when given,
+ * takes the readouts' place while the belt runs; a pause takes over from it.
  */
 @Composable
 fun WorkoutScreen(
@@ -102,6 +103,7 @@ fun WorkoutScreen(
     bpm: Int?,
     monitor: MonitorStatus,
     onPulse: () -> Unit,
+    monitorPicker: (@Composable () -> Unit)?,
 ) {
     val paused = state.pause != null || state.treadmill.phase == Phase.PAUSED
     Box(Modifier.fillMaxSize()) {
@@ -116,6 +118,8 @@ fun WorkoutScreen(
             ) {
                 if (paused) {
                     PausedPanel(state.pause ?: PauseReason.USER, state.treadmill, state.kcal, kind, onResume, onFinish)
+                } else if (monitorPicker != null) {
+                    monitorPicker()
                 } else {
                     RunningPanel(state, kind, bpm, monitor, onKmh, onIncline, onPulse)
                 }

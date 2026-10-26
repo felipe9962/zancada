@@ -11,12 +11,17 @@ class FakeHeartRateMonitor : HeartRateMonitor {
     var scanning = false
         private set
 
+    /** How many times a scan was asked for, including while one was already running. */
+    var scanStarts = 0
+        private set
+
     /** The monitor being followed; null after [release]. */
     var following: MonitorDevice? = null
         private set
 
     override fun startScan() {
         scanning = true
+        scanStarts++
     }
 
     override fun stopScan() {

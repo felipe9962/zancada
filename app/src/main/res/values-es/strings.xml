@@ -110,6 +110,20 @@
     <string name="pulse">Pulso</string>
     <string name="pulse_bluetooth_off">Bluetooth apagado</string>
     <string name="pulse_no_bluetooth">Sin Bluetooth</string>
+    <string name="monitor_title">Pulsómetro</string>
+    <string name="monitor_hint">Una banda de pecho o un reloj que emita el pulso.</string>
+    <string name="monitor_searching">Buscando…</string>
+    <string name="monitor_connected">Conectado</string>
+    <string name="monitor_connecting">Conectando…</string>
+    <string name="signal_strong">Señal fuerte</string>
+    <string name="signal_fair">Señal media</string>
+    <string name="signal_weak">Señal débil</string>
+    <string name="monitor_bluetooth_off">El Bluetooth está apagado.</string>
+    <string name="monitor_bluetooth_settings">Ajustes de Bluetooth</string>
+    <string name="monitor_no_permission">Zancada necesita el permiso de «Dispositivos cercanos» para encontrarlo.</string>
+    <string name="monitor_app_settings">Abrir ajustes</string>
+    <string name="monitor_no_bluetooth">Esta consola no tiene Bluetooth.</string>
+    <string name="action_close">Cerrar</string>
 
     <string name="unit_ascent">m de desnivel</string>
     <string name="results_level_up">¡Nivel %1$d!</string>

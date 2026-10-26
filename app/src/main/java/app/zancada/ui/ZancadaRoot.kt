@@ -32,6 +32,7 @@ import app.zancada.ui.picker.ProfilePicker
 import app.zancada.ui.profile.ProfileEditor
 import app.zancada.ui.results.ResultsScreen
 import app.zancada.ui.theme.Palette
+import app.zancada.ui.workout.MonitorPicker
 import app.zancada.ui.workout.WorkoutScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOf
@@ -123,6 +124,7 @@ fun ZancadaRoot(viewModel: ZancadaViewModel) {
                 val stopHint by viewModel.stopHint.collectAsStateWithLifecycle()
                 val bpm by viewModel.heartRate.bpm.collectAsStateWithLifecycle()
                 val monitor by viewModel.heartRate.status.collectAsStateWithLifecycle()
+                var picking by remember { mutableStateOf(false) }
                 WorkoutScreen(
                     state = state,
                     program = workout.program,
@@ -135,7 +137,21 @@ fun ZancadaRoot(viewModel: ZancadaViewModel) {
                     onIncline = workout::adjustIncline,
                     bpm = bpm,
                     monitor = monitor,
-                    onPulse = {},
+                    onPulse = { picking = true },
+                    monitorPicker = if (picking) {
+                        {
+                            MonitorPicker(
+                                viewModel.heartRate,
+                                onPick = {
+                                    viewModel.useMonitor(it)
+                                    picking = false
+                                },
+                                onClose = { picking = false },
+                            )
+                        }
+                    } else {
+                        null
+                    },
                 )
             }
         }
