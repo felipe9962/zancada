@@ -59,6 +59,9 @@ class WorkoutPlayer(
     private var closing = false
     private var pauseRequested = false
     private var pauseReason: PauseReason? = null
+
+    /** The belt's phase at the last report: a reason is given once, when the belt comes to a pause. */
+    private var lastPhase: Phase? = null
     private var segmentIndex = 0
     private var commandedKmh = 0f
     private var commandedIncline = 0f
@@ -124,6 +127,8 @@ class WorkoutPlayer(
     }
 
     private fun onState(belt: TreadmillState) {
+        val previousPhase = lastPhase
+        lastPhase = belt.phase
         if (startedAt == null || closing) {
             _state.update { it.copy(treadmill = belt) }
             return
@@ -131,7 +136,8 @@ class WorkoutPlayer(
         metrics.add(belt)
         when (belt.phase) {
             Phase.RUNNING -> if (!pauseRequested) pauseReason = null
-            Phase.PAUSED -> {
+            // A paused board keeps reporting, and none of that is a new pause.
+            Phase.PAUSED -> if (previousPhase != Phase.PAUSED) {
                 if (!pauseRequested) pauseReason = PauseReason.BOARD
                 pauseRequested = false
             }

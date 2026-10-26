@@ -43,6 +43,13 @@ class WorkoutPlayerTest {
         return treadmill to WorkoutPlayer(treadmill, program, caps, clock, backgroundScope)
     }
 
+    /** A quick start on the real belt's code, driving [board] through an open session. */
+    private suspend fun TestScope.playerOnBoard(board: FakeBoard): Pair<BoardTreadmill, WorkoutPlayer> {
+        val session = BoardSession(board, backgroundScope).also { board.session = it }
+        check(session.open())
+        return playerOn(BoardTreadmill(session, backgroundScope), null)
+    }
+
     @Test
     fun `quick start walks at 3 kmh on the flat`() = runTest {
         val (treadmill, player) = player(null)
@@ -126,6 +133,45 @@ class WorkoutPlayerTest {
         assertEquals(PauseReason.TIME_LIMIT, player.state.value.pause)
         player.resume()
         assertEquals(Phase.PAUSED, treadmill.state.value.phase)
+    }
+
+    @Test
+    fun `the time limit holds through the safety key coming out and back`() = runTest {
+        val board = FakeBoard()
+        val (_, player) = playerOnBoard(board)
+        player.begin()
+        runCurrent()
+
+        board.push(Feature.RUNNING_TIME, WorkoutPlayer.TIME_LIMIT_SECONDS.toFloat())
+        runCurrent()
+        // The board keeps reporting while paused.
+        board.push(Feature.RUNNING_DISTANCE, 1f)
+        runCurrent()
+        assertEquals(PauseReason.TIME_LIMIT, player.state.value.pause)
+
+        board.push(Feature.SYSTEM_MODE, SystemMode.KEY_OUT.toFloat())
+        runCurrent()
+        board.push(Feature.SYSTEM_MODE, SystemMode.IDLE.toFloat())
+        runCurrent()
+        assertEquals(PauseReason.TIME_LIMIT, player.state.value.pause)
+        board.clearSent()
+        player.resume()
+        runCurrent()
+        assertEquals(emptyList<Pair<Int, Float>>(), board.writes)
+    }
+
+    @Test
+    fun `a pause by hand stays the user's while the board keeps reporting`() = runTest {
+        val board = FakeBoard()
+        val (_, player) = playerOnBoard(board)
+        player.begin()
+        runCurrent()
+
+        player.pause()
+        runCurrent()
+        board.push(Feature.RUNNING_DISTANCE, 1f)
+        runCurrent()
+        assertEquals(PauseReason.USER, player.state.value.pause)
     }
 
     @Test
@@ -215,9 +261,7 @@ class WorkoutPlayerTest {
     @Test
     fun `STOP while the console's belt is starting pauses it`() = runTest {
         val board = FakeBoard()
-        val session = BoardSession(board, backgroundScope).also { board.session = it }
-        check(session.open())
-        val (treadmill, player) = playerOn(BoardTreadmill(session, backgroundScope), null)
+        val (treadmill, player) = playerOnBoard(board)
         runCurrent()
 
         // RUNNING is on its way to the board when STOP is tapped.
@@ -228,7 +272,7 @@ class WorkoutPlayerTest {
         assertEquals(PauseReason.USER, player.state.value.pause)
         assertEquals(listOf(3f, 5f), board.writes.filter { it.first == Feature.WORKOUT_STATE }.map { it.second })
         assertTrue((Feature.TARGET_KPH to 3f) !in board.writes)
-        assertNull(session.state.value.fault)
+        assertNull(board.session.state.value.fault)
 
         player.resume()
         runCurrent()
@@ -239,9 +283,7 @@ class WorkoutPlayerTest {
     @Test
     fun `the safety key pulled mid-run pauses until it is back`() = runTest {
         val board = FakeBoard()
-        val session = BoardSession(board, backgroundScope).also { board.session = it }
-        check(session.open())
-        val (treadmill, player) = playerOn(BoardTreadmill(session, backgroundScope), null)
+        val (treadmill, player) = playerOnBoard(board)
         player.begin()
         runCurrent()
 
