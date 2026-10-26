@@ -121,6 +121,8 @@ fun ZancadaRoot(viewModel: ZancadaViewModel) {
                 KeepScreenOn()
                 val state by workout.state.collectAsStateWithLifecycle()
                 val stopHint by viewModel.stopHint.collectAsStateWithLifecycle()
+                val bpm by viewModel.heartRate.bpm.collectAsStateWithLifecycle()
+                val monitor by viewModel.heartRate.status.collectAsStateWithLifecycle()
                 WorkoutScreen(
                     state = state,
                     program = workout.program,
@@ -131,6 +133,9 @@ fun ZancadaRoot(viewModel: ZancadaViewModel) {
                     onFinish = viewModel::finishWorkout,
                     onKmh = workout::adjustKmh,
                     onIncline = workout::adjustIncline,
+                    bpm = bpm,
+                    monitor = monitor,
+                    onPulse = {},
                 )
             }
         }

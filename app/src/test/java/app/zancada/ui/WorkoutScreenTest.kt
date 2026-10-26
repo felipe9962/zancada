@@ -8,6 +8,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
+import app.zancada.heartrate.MonitorDevice
+import app.zancada.heartrate.MonitorStatus
 import app.zancada.programs.Program
 import app.zancada.programs.parsePrograms
 import app.zancada.treadmill.Phase
@@ -42,7 +44,10 @@ class WorkoutScreenTest {
         totalRemainingS = 1200,
     )
 
+    private val strap = MonitorDevice("Polar H10 7A21", "C4:7A:21:00:00:01")
+
     private var stopped = false
+    private var pulseTapped = false
     private var resumed = false
     private val kmhDeltas = mutableListOf<Float>()
     private val inclineDeltas = mutableListOf<Float>()
@@ -55,6 +60,8 @@ class WorkoutScreenTest {
         program: Program? = beach,
         kind: TreadmillKind = TreadmillKind.REAL,
         stopHint: Boolean = false,
+        bpm: Int? = null,
+        monitor: MonitorStatus = MonitorStatus.None,
     ) = composeRule.setContent {
         ZancadaTheme {
             WorkoutScreen(
@@ -67,6 +74,9 @@ class WorkoutScreenTest {
                 onFinish = {},
                 onKmh = { kmhDeltas += it },
                 onIncline = { inclineDeltas += it },
+                bpm = bpm,
+                monitor = monitor,
+                onPulse = { pulseTapped = true },
             )
         }
     }
@@ -162,6 +172,67 @@ class WorkoutScreenTest {
 
         composeRule.onNodeWithTag("elevation-profile").assertDoesNotExist()
         composeRule.onNodeWithText("Tramo", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `the kcal sit beside the distance`() {
+        paint(running.copy(kcal = 12.4f))
+
+        composeRule.onNodeWithText("12 kcal", substring = true).assertExists()
+    }
+
+    @Test
+    fun `without a weight there are no kcal`() {
+        paint(running)
+
+        composeRule.onNodeWithText("kcal", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `the pause totals keep the kcal`() {
+        paint(paused(PauseReason.USER).copy(kcal = 12.4f))
+
+        composeRule.onNodeWithText("12 kcal", substring = true).assertExists()
+    }
+
+    @Test
+    fun `without a monitor the pulse pill opens the picker`() {
+        paint(running)
+
+        composeRule.onNodeWithText("Pulso").assertHeightIsAtLeast(56.dp).performClick()
+
+        assertTrue(pulseTapped)
+    }
+
+    @Test
+    fun `the pill shows the pulse and still opens the picker`() {
+        paint(running, bpm = 128, monitor = MonitorStatus.Connected(strap))
+
+        composeRule.onNodeWithText("128").performClick()
+
+        assertTrue(pulseTapped)
+    }
+
+    @Test
+    fun `without a reading the pill shows a dash`() {
+        paint(running, monitor = MonitorStatus.Searching(strap))
+
+        composeRule.onNodeWithText("—").assertExists()
+        composeRule.onNodeWithText("Pulso").assertDoesNotExist()
+    }
+
+    @Test
+    fun `with Bluetooth off the pill says so`() {
+        paint(running, monitor = MonitorStatus.BluetoothOff)
+
+        composeRule.onNodeWithText("Bluetooth apagado").assertExists()
+    }
+
+    @Test
+    fun `without Bluetooth at all the pill says so`() {
+        paint(running, monitor = MonitorStatus.Unavailable)
+
+        composeRule.onNodeWithText("Sin Bluetooth").assertExists()
     }
 
     @Test

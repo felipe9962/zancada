@@ -107,6 +107,9 @@
     <string name="workout_next">Luego, %1$s km/h y %2$s %% en %3$s</string>
     <string name="workout_last_segment">Último tramo</string>
     <string name="route_description">Perfil del recorrido</string>
+    <string name="pulse">Pulso</string>
+    <string name="pulse_bluetooth_off">Bluetooth apagado</string>
+    <string name="pulse_no_bluetooth">Sin Bluetooth</string>
 
     <string name="unit_ascent">m de desnivel</string>
     <string name="results_level_up">¡Nivel %1$d!</string>

@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import app.zancada.R
+import app.zancada.heartrate.MonitorStatus
 import app.zancada.programs.Program
 import app.zancada.treadmill.Phase
 import app.zancada.treadmill.TreadmillKind
@@ -73,6 +74,7 @@ import app.zancada.workout.QUICK_START
 import app.zancada.workout.WorkoutPlayer
 import app.zancada.workout.WorkoutState
 import java.util.Locale
+import kotlin.math.roundToInt
 
 private val SideMargin = 56.dp
 private val SandHeight = 232.dp
@@ -97,6 +99,9 @@ fun WorkoutScreen(
     onFinish: () -> Unit,
     onKmh: (Float) -> Unit,
     onIncline: (Float) -> Unit,
+    bpm: Int?,
+    monitor: MonitorStatus,
+    onPulse: () -> Unit,
 ) {
     val paused = state.pause != null || state.treadmill.phase == Phase.PAUSED
     Box(Modifier.fillMaxSize()) {
@@ -110,9 +115,9 @@ fun WorkoutScreen(
                     .padding(horizontal = SideMargin, vertical = 24.dp),
             ) {
                 if (paused) {
-                    PausedPanel(state.pause ?: PauseReason.USER, state.treadmill, kind, onResume, onFinish)
+                    PausedPanel(state.pause ?: PauseReason.USER, state.treadmill, state.kcal, kind, onResume, onFinish)
                 } else {
-                    RunningPanel(state, kind, onKmh, onIncline)
+                    RunningPanel(state, kind, bpm, monitor, onKmh, onIncline, onPulse)
                 }
             }
             Row(
@@ -154,7 +159,15 @@ fun WorkoutScreen(
 }
 
 @Composable
-private fun RunningPanel(state: WorkoutState, kind: TreadmillKind, onKmh: (Float) -> Unit, onIncline: (Float) -> Unit) {
+private fun RunningPanel(
+    state: WorkoutState,
+    kind: TreadmillKind,
+    bpm: Int?,
+    monitor: MonitorStatus,
+    onKmh: (Float) -> Unit,
+    onIncline: (Float) -> Unit,
+    onPulse: () -> Unit,
+) {
     val belt = state.treadmill
     val locale = LocalConfiguration.current.locales[0]
     Column(Modifier.fillMaxSize()) {
@@ -197,11 +210,12 @@ private fun RunningPanel(state: WorkoutState, kind: TreadmillKind, onKmh: (Float
                 Column(Modifier.weight(1.4f).alignByBaseline(), horizontalAlignment = Alignment.CenterHorizontally) {
                     Reading(clockTime(belt.seconds), unit = null, maxSize = 152.sp)
                     Text(
-                        distance(belt.meters, estimated = kind != TreadmillKind.REAL, locale),
+                        withKcal(distance(belt.meters, estimated = kind != TreadmillKind.REAL, locale), state.kcal),
                         style = MaterialTheme.typography.headlineLarge.copy(fontFeatureSettings = "tnum"),
                         color = FoamMuted,
                         modifier = Modifier.padding(top = 4.dp),
                     )
+                    PulsePill(bpm, monitor, onPulse, Modifier.padding(top = 20.dp))
                 }
                 Setting(
                     value = decimal(belt.incline, locale),
@@ -214,6 +228,41 @@ private fun RunningPanel(state: WorkoutState, kind: TreadmillKind, onKmh: (Float
                 )
             }
         }
+    }
+}
+
+/** The pulse, or what stands in its way. A tap always opens the list of monitors, to pick or to change one. */
+@Composable
+private fun PulsePill(bpm: Int?, monitor: MonitorStatus, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val following = monitor is MonitorStatus.Searching || monitor is MonitorStatus.Connected
+    val text = when (monitor) {
+        MonitorStatus.None, MonitorStatus.NoPermission -> stringResource(R.string.pulse)
+        is MonitorStatus.Searching, is MonitorStatus.Connected -> bpm?.toString() ?: stringResource(R.string.pulse_no_reading)
+        MonitorStatus.BluetoothOff -> stringResource(R.string.pulse_bluetooth_off)
+        MonitorStatus.Unavailable -> stringResource(R.string.pulse_no_bluetooth)
+    }
+    Row(
+        modifier
+            .heightIn(min = 64.dp)
+            .clip(CircleShape)
+            .background(FoamTint)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 24.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            painterResource(R.drawable.ic_favorite),
+            // Beside a bare number, the heart is what says it is the pulse.
+            contentDescription = if (following) stringResource(R.string.pulse) else null,
+            tint = if (bpm != null && following) Palette.Foam else FoamMuted,
+            modifier = Modifier.size(32.dp),
+        )
+        Text(
+            text,
+            style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"),
+            color = Palette.Foam,
+            modifier = Modifier.padding(start = 12.dp),
+        )
     }
 }
 
@@ -307,6 +356,7 @@ private fun StopButton(onClick: () -> Unit) {
 private fun PausedPanel(
     reason: PauseReason,
     belt: TreadmillState,
+    kcal: Float?,
     kind: TreadmillKind,
     onResume: () -> Unit,
     onFinish: () -> Unit,
@@ -320,7 +370,10 @@ private fun PausedPanel(
             textAlign = TextAlign.Center,
         )
         Text(
-            stringResource(R.string.pause_totals, clockTime(belt.seconds), distance(belt.meters, estimated = kind != TreadmillKind.REAL, locale)),
+            withKcal(
+                stringResource(R.string.pause_totals, clockTime(belt.seconds), distance(belt.meters, estimated = kind != TreadmillKind.REAL, locale)),
+                kcal,
+            ),
             style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"),
             color = FoamMuted,
             modifier = Modifier.padding(top = 12.dp),
@@ -427,6 +480,11 @@ private val PauseReason.text: Int
         PauseReason.TIME_LIMIT -> R.string.pause_time_limit
         PauseReason.SAFETY_KEY -> R.string.pause_safety_key
     }
+
+/** [text] followed by the kcal, when the profile has a weight to count them. */
+@Composable
+private fun withKcal(text: String, kcal: Float?): String =
+    if (kcal == null) text else stringResource(R.string.with_kcal, text, kcal.roundToInt())
 
 /** Always one decimal, so a readout keeps its width as it changes: "5,0". */
 private fun decimal(value: Float, locale: Locale): String = "%.1f".format(locale, value)
