@@ -3,10 +3,10 @@ package app.zancada.ui.workout
 import android.Manifest.permission.BLUETOOTH_CONNECT
 import android.Manifest.permission.BLUETOOTH_SCAN
 import android.content.Intent
-import android.content.pm.PackageManager.PERMISSION_GRANTED
 import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
 import androidx.annotation.StringRes
@@ -31,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,22 +61,24 @@ private val FoamMuted = Palette.Foam.copy(alpha = 0.8f)
 private val FoamTint = Palette.Foam.copy(alpha = 0.14f)
 
 /**
- * The heart rate monitors around, to pick the one to follow. It scans while shown, and asks for
- * the Bluetooth permissions the first time. It takes the readouts' place on the workout screen,
- * so STOP stays where it was.
+ * The heart rate monitors around, to pick the one to follow. It scans while shown. It takes the
+ * readouts' place on the workout screen, so STOP stays where it was, and it puts nothing over the
+ * running belt: a permission or Bluetooth that is missing comes through [access] once [onPause]
+ * has stopped the belt.
  */
 @Composable
-fun MonitorPicker(heartRate: HeartRateMonitor, onPick: (MonitorDevice) -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
-    val context = LocalContext.current
+fun MonitorPicker(
+    heartRate: HeartRateMonitor,
+    access: BluetoothAccess,
+    onPause: () -> Unit,
+    onPick: (MonitorDevice) -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val status by heartRate.status.collectAsStateWithLifecycle()
     val nearby by heartRate.nearby.collectAsStateWithLifecycle()
-    // The monitor checks the permissions only when told to do something, so it is told again after the answer.
-    val permissions = rememberLauncherForActivityResult(RequestMultiplePermissions()) { heartRate.startScan() }
     DisposableEffect(heartRate) {
         heartRate.startScan()
-        if (BLUETOOTH_PERMISSIONS.any { context.checkSelfPermission(it) != PERMISSION_GRANTED }) {
-            permissions.launch(BLUETOOTH_PERMISSIONS)
-        }
         onDispose { heartRate.stopScan() }
     }
     BackHandler(onBack = onClose)
@@ -95,13 +98,13 @@ fun MonitorPicker(heartRate: HeartRateMonitor, onPick: (MonitorDevice) -> Unit, 
         }
         Column(Modifier.fillMaxWidth().weight(1f).padding(top = 24.dp)) {
             when (status) {
-                MonitorStatus.BluetoothOff -> Blocked(R.string.monitor_bluetooth_off, R.string.monitor_bluetooth_settings) {
-                    context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+                MonitorStatus.BluetoothOff -> Blocked(R.string.monitor_bluetooth_off, R.string.monitor_pause_and_turn_on) {
+                    onPause()
+                    access.turnOn()
                 }
-                MonitorStatus.NoPermission -> Blocked(R.string.monitor_no_permission, R.string.monitor_app_settings) {
-                    context.startActivity(
-                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),
-                    )
+                MonitorStatus.NoPermission -> Blocked(R.string.monitor_no_permission, R.string.monitor_pause_and_allow) {
+                    onPause()
+                    access.allow()
                 }
                 MonitorStatus.Unavailable -> Blocked(R.string.monitor_no_bluetooth, action = null, onAction = {})
                 else -> Nearby(status, nearby, onPick)
@@ -192,4 +195,33 @@ private fun signal(rssi: Int): Int = when {
     rssi >= STRONG_RSSI -> R.string.signal_strong
     rssi >= FAIR_RSSI -> R.string.signal_fair
     else -> R.string.signal_weak
+}
+
+/** The way to the Bluetooth permissions and to Bluetooth itself; both take the screen for a moment. */
+class BluetoothAccess(val allow: () -> Unit, val turnOn: () -> Unit)
+
+/**
+ * Asks for the Bluetooth permissions, or opens Zancada's settings once Android no longer asks.
+ * It belongs above the picker, which the pause takes away while the answer is on its way. The
+ * monitor sees a yes the next time the picker opens.
+ */
+@Composable
+fun rememberBluetoothAccess(): BluetoothAccess {
+    val context = LocalContext.current
+    val activity = LocalActivity.current
+    val permissions = rememberLauncherForActivityResult(RequestMultiplePermissions()) { answers ->
+        // After a second no, Android answers for the user without asking, and only the settings can change it.
+        val refused = answers.values.any { !it }
+        if (refused && activity?.shouldShowRequestPermissionRationale(BLUETOOTH_SCAN) == false) {
+            context.startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),
+            )
+        }
+    }
+    return remember(context, permissions) {
+        BluetoothAccess(
+            allow = { permissions.launch(BLUETOOTH_PERMISSIONS) },
+            turnOn = { context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) },
+        )
+    }
 }

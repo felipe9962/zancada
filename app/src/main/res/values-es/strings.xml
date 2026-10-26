@@ -119,9 +119,9 @@
     <string name="signal_fair">Señal media</string>
     <string name="signal_weak">Señal débil</string>
     <string name="monitor_bluetooth_off">El Bluetooth está apagado.</string>
-    <string name="monitor_bluetooth_settings">Ajustes de Bluetooth</string>
+    <string name="monitor_pause_and_turn_on">Pausar y activarlo</string>
     <string name="monitor_no_permission">Zancada necesita el permiso de «Dispositivos cercanos» para encontrarlo.</string>
-    <string name="monitor_app_settings">Abrir ajustes</string>
+    <string name="monitor_pause_and_allow">Pausar y permitir</string>
     <string name="monitor_no_bluetooth">Esta consola no tiene Bluetooth.</string>
     <string name="action_close">Cerrar</string>
 

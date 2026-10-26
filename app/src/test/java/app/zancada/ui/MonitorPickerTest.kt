@@ -8,6 +8,7 @@ import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,7 +23,9 @@ import app.zancada.heartrate.MonitorDevice
 import app.zancada.heartrate.MonitorStatus
 import app.zancada.heartrate.NearbyMonitor
 import app.zancada.ui.theme.ZancadaTheme
+import app.zancada.ui.workout.BluetoothAccess
 import app.zancada.ui.workout.MonitorPicker
+import app.zancada.ui.workout.rememberBluetoothAccess
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -47,6 +50,10 @@ class MonitorPickerTest {
     private var picked: MonitorDevice? = null
     private var open by mutableStateOf(true)
 
+    /** What the picker did to the belt and the system, in order. */
+    private val events = mutableListOf<String>()
+    private val access = BluetoothAccess(allow = { events += "allow" }, turnOn = { events += "turn on" })
+
     /** What the picker asked the system for; the answer is [granting]. */
     private val requested = mutableListOf<String>()
     private var granting = true
@@ -62,16 +69,34 @@ class MonitorPickerTest {
 
     private fun grant() = shadowOf(application).grantPermissions(BLUETOOTH_SCAN, BLUETOOTH_CONNECT)
 
-    private fun show() = composeRule.setContent {
+    private fun host(content: @Composable () -> Unit) = composeRule.setContent {
         CompositionLocalProvider(
             LocalActivityResultRegistryOwner provides object : ActivityResultRegistryOwner {
                 override val activityResultRegistry = registry
             },
         ) {
-            ZancadaTheme {
-                if (open) MonitorPicker(heartRate, onPick = { picked = it }, onClose = { open = false })
-            }
+            ZancadaTheme(content = content)
         }
+    }
+
+    private fun show() = host {
+        if (open) {
+            MonitorPicker(
+                heartRate,
+                access,
+                onPause = { events += "pause" },
+                onPick = { picked = it },
+                onClose = { open = false },
+            )
+        }
+    }
+
+    /** The real access, as the workout screen keeps it. */
+    private fun realAccess(): BluetoothAccess {
+        lateinit var remembered: BluetoothAccess
+        host { remembered = rememberBluetoothAccess() }
+        composeRule.waitForIdle()
+        return remembered
     }
 
     @Test
@@ -126,27 +151,24 @@ class MonitorPickerTest {
     }
 
     @Test
-    fun `with Bluetooth off it opens the Bluetooth settings`() {
+    fun `with Bluetooth off it pauses the belt before turning it on`() {
         grant()
         heartRate.status.value = MonitorStatus.BluetoothOff
         show()
 
-        composeRule.onNodeWithText("Ajustes de Bluetooth").performClick()
+        composeRule.onNodeWithText("Pausar y activarlo").performClick()
 
-        assertEquals(Settings.ACTION_BLUETOOTH_SETTINGS, shadowOf(application).nextStartedActivity.action)
+        assertEquals(listOf("pause", "turn on"), events)
     }
 
     @Test
-    fun `without the permission it opens Zancada's settings`() {
-        granting = false
+    fun `without the permission it pauses the belt before asking`() {
         heartRate.status.value = MonitorStatus.NoPermission
         show()
 
-        composeRule.onNodeWithText("Abrir ajustes").performClick()
+        composeRule.onNodeWithText("Pausar y permitir").performClick()
 
-        val settings = shadowOf(application).nextStartedActivity
-        assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, settings.action)
-        assertEquals("package:${application.packageName}", settings.dataString)
+        assertEquals(listOf("pause", "allow"), events)
     }
 
     @Test
@@ -159,12 +181,12 @@ class MonitorPickerTest {
     }
 
     @Test
-    fun `without the permission it asks for both and scans again once granted`() {
+    fun `opening it never puts the permission question over STOP`() {
         show()
 
-        assertEquals(listOf(BLUETOOTH_SCAN, BLUETOOTH_CONNECT), requested)
-        // The monitor only checks the permission when told to do something.
-        assertEquals(2, heartRate.scanStarts)
+        assertEquals(emptyList<String>(), requested)
+        assertEquals(1, heartRate.scanStarts)
+        assertEquals(emptyList<String>(), events)
     }
 
     @Test
@@ -198,5 +220,48 @@ class MonitorPickerTest {
         composeRule.waitForIdle()
 
         assertFalse(open)
+    }
+
+    @Test
+    fun `allowing asks for both permissions`() {
+        val access = realAccess()
+
+        composeRule.runOnUiThread { access.allow() }
+
+        assertEquals(listOf(BLUETOOTH_SCAN, BLUETOOTH_CONNECT), requested)
+        assertNull(shadowOf(application).nextStartedActivity)
+    }
+
+    @Test
+    fun `a first no leaves the settings closed`() {
+        granting = false
+        shadowOf(application.packageManager).setShouldShowRequestPermissionRationale(BLUETOOTH_SCAN, true)
+        val access = realAccess()
+
+        composeRule.runOnUiThread { access.allow() }
+
+        assertNull(shadowOf(application).nextStartedActivity)
+    }
+
+    @Test
+    fun `once Android no longer asks, allowing opens Zancada's settings`() {
+        granting = false
+        shadowOf(application.packageManager).setShouldShowRequestPermissionRationale(BLUETOOTH_SCAN, false)
+        val access = realAccess()
+
+        composeRule.runOnUiThread { access.allow() }
+
+        val settings = shadowOf(application).nextStartedActivity
+        assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, settings.action)
+        assertEquals("package:${application.packageName}", settings.dataString)
+    }
+
+    @Test
+    fun `turning Bluetooth on opens its settings`() {
+        val access = realAccess()
+
+        composeRule.runOnUiThread { access.turnOn() }
+
+        assertEquals(Settings.ACTION_BLUETOOTH_SETTINGS, shadowOf(application).nextStartedActivity.action)
     }
 }

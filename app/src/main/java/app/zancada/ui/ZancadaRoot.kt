@@ -33,6 +33,7 @@ import app.zancada.ui.profile.ProfileEditor
 import app.zancada.ui.results.ResultsScreen
 import app.zancada.ui.theme.Palette
 import app.zancada.ui.workout.MonitorPicker
+import app.zancada.ui.workout.rememberBluetoothAccess
 import app.zancada.ui.workout.WorkoutScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOf
@@ -125,6 +126,8 @@ fun ZancadaRoot(viewModel: ZancadaViewModel) {
                 val bpm by viewModel.heartRate.bpm.collectAsStateWithLifecycle()
                 val monitor by viewModel.heartRate.status.collectAsStateWithLifecycle()
                 var picking by remember { mutableStateOf(false) }
+                // Out here, the answer to the permission still lands after the pause has closed the picker.
+                val bluetooth = rememberBluetoothAccess()
                 WorkoutScreen(
                     state = state,
                     program = workout.program,
@@ -142,6 +145,8 @@ fun ZancadaRoot(viewModel: ZancadaViewModel) {
                         {
                             MonitorPicker(
                                 viewModel.heartRate,
+                                bluetooth,
+                                onPause = workout::pause,
                                 onPick = {
                                     viewModel.useMonitor(it)
                                     picking = false
