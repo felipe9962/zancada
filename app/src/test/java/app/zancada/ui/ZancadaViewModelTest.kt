@@ -98,7 +98,7 @@ class ZancadaViewModelTest {
     fun `saving a new profile adds it and returns to the picker`() = runTest {
         viewModel.navigate(Screen.Editor(profile = null))
 
-        viewModel.saveProfile(existing = null, name = "Bea", animal = "🐙", color = "SEAWEED", maxKmh = null)
+        viewModel.saveProfile(existing = null, name = "Bea", animal = "🐙", color = "SEAWEED", maxKmh = null, weightKg = null)
         val household = withContext(Dispatchers.Default) {
             withTimeout(5_000) { viewModel.household.filterNotNull().first() }
         }
@@ -113,7 +113,7 @@ class ZancadaViewModelTest {
         val ana = repository.household().cards.single().profile
         viewModel.navigate(Screen.Editor(ana))
 
-        viewModel.saveProfile(existing = ana, name = "Anita", animal = "🐬", color = "CORAL", maxKmh = 9f)
+        viewModel.saveProfile(existing = ana, name = "Anita", animal = "🐬", color = "CORAL", maxKmh = 9f, weightKg = 64)
         val household = withContext(Dispatchers.Default) {
             withTimeout(5_000) { viewModel.household.filterNotNull().first() }
         }
@@ -122,6 +122,7 @@ class ZancadaViewModelTest {
         assertEquals(id, edited.id)
         assertEquals("Anita", edited.name)
         assertEquals(9f, edited.maxKmh)
+        assertEquals(64, edited.weightKg)
         assertEquals(Screen.Picker, viewModel.screen.value)
     }
 

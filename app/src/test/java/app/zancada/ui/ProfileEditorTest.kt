@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import app.zancada.data.Profile
 import app.zancada.ui.profile.ProfileEditor
@@ -29,7 +30,7 @@ class ProfileEditorTest {
 
     private val ana = Profile(id = 1, name = "Ana", animal = "🐬", color = "CORAL", maxKmh = null, createdAt = 0)
 
-    private data class Saved(val name: String, val animal: String, val color: String, val maxKmh: Float?)
+    private data class Saved(val name: String, val animal: String, val color: String, val maxKmh: Float?, val weightKg: Int? = null)
 
     private var saved: Saved? = null
     private var deleted = false
@@ -41,7 +42,7 @@ class ProfileEditorTest {
                     initial = initial,
                     sessions = sessions,
                     others = others,
-                    onSave = { name, animal, color, maxKmh -> saved = Saved(name, animal, color, maxKmh) },
+                    onSave = { name, animal, color, maxKmh, weightKg -> saved = Saved(name, animal, color, maxKmh, weightKg) },
                     onDelete = { deleted = true },
                     onCancel = {},
                 )
@@ -100,6 +101,62 @@ class ProfileEditorTest {
         composeRule.onNodeWithText("Guardar").performClick()
 
         assertEquals(20f, saved?.maxKmh)
+    }
+
+    @Test
+    fun `a new profile has no weight to set`() {
+        paint(initial = null)
+
+        composeRule.onNodeWithTag("weight").assertDoesNotExist()
+    }
+
+    @Test
+    fun `editing keeps the weight the profile had`() {
+        paint(initial = ana.copy(weightKg = 72))
+
+        composeRule.onNodeWithTag("weight").assert(hasText("72"))
+        composeRule.onNodeWithText("Guardar").performClick()
+
+        assertEquals(Saved("Ana", "🐬", "CORAL", maxKmh = null, weightKg = 72), saved)
+    }
+
+    @Test
+    fun `a typed weight is saved`() {
+        paint(initial = ana)
+
+        composeRule.onNodeWithTag("weight").performTextInput("68")
+        composeRule.onNodeWithText("Guardar").performClick()
+
+        assertEquals(68, saved?.weightKg)
+    }
+
+    @Test
+    fun `the weight keeps only digits, three at most`() {
+        paint(initial = ana)
+
+        composeRule.onNodeWithTag("weight").performTextInput("7a,5 kg1")
+
+        composeRule.onNodeWithTag("weight").assert(hasText("751"))
+    }
+
+    @Test
+    fun `a weight out of range turns save off and says why`() {
+        paint(initial = ana)
+
+        composeRule.onNodeWithTag("weight").performTextInput("25")
+
+        composeRule.onNodeWithText("Guardar").assertIsNotEnabled()
+        composeRule.onNodeWithText("Entre 30 y 250 kg", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun `clearing the weight saves none`() {
+        paint(initial = ana.copy(weightKg = 72))
+
+        composeRule.onNodeWithTag("weight").performTextClearance()
+        composeRule.onNodeWithText("Guardar").performClick()
+
+        assertEquals(Saved("Ana", "🐬", "CORAL", maxKmh = null, weightKg = null), saved)
     }
 
     @Test

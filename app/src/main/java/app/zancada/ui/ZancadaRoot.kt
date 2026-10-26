@@ -85,7 +85,7 @@ fun ZancadaRoot(viewModel: ZancadaViewModel) {
                 initial = profile,
                 sessions = sessions,
                 others = household?.cards.orEmpty().map { it.profile }.filter { it.id != profile?.id },
-                onSave = { name, animal, color, maxKmh -> viewModel.saveProfile(profile, name, animal, color, maxKmh) },
+                onSave = { name, animal, color, maxKmh, weightKg -> viewModel.saveProfile(profile, name, animal, color, maxKmh, weightKg) },
                 onDelete = { profile?.let(viewModel::deleteProfile) },
                 onCancel = { viewModel.back() },
             )

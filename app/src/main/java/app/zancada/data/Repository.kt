@@ -55,9 +55,9 @@ class Repository(
     suspend fun profile(id: Long): Profile? = profileDao.get(id)
 
     /** @throws IllegalArgumentException when the trimmed [name] is empty or too long. */
-    suspend fun createProfile(name: String, animal: String, color: String, maxKmh: Float?): Long =
+    suspend fun createProfile(name: String, animal: String, color: String, maxKmh: Float?, weightKg: Int? = null): Long =
         profileDao.insert(
-            Profile(name = validName(name), animal = animal, color = color, maxKmh = maxKmh, createdAt = clock.millis()),
+            Profile(name = validName(name), animal = animal, color = color, maxKmh = maxKmh, createdAt = clock.millis(), weightKg = weightKg),
         )
 
     /** @throws IllegalArgumentException when the trimmed name is empty or too long. */

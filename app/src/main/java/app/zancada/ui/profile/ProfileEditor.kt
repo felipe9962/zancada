@@ -59,6 +59,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -74,6 +75,8 @@ import kotlin.math.roundToInt
 
 const val MIN_LIMIT_KMH = 6
 const val MAX_LIMIT_KMH = 20
+const val MIN_WEIGHT_KG = 30
+const val MAX_WEIGHT_KG = 250
 
 private val SeaWidth = 440.dp
 private val SideMargin = 56.dp
@@ -85,12 +88,15 @@ fun lowerLimit(kmh: Int?): Int = if (kmh == null) MAX_LIMIT_KMH else maxOf(kmh -
 /** One step up: past the highest limit there is none. */
 fun raiseLimit(kmh: Int): Int? = if (kmh >= MAX_LIMIT_KMH) null else kmh + 1
 
+/** The weight as typed: empty for none, otherwise whole kilos within range. */
+fun isValidWeight(text: String): Boolean = text.isEmpty() || text.toIntOrNull() in MIN_WEIGHT_KG..MAX_WEIGHT_KG
+
 /** The first option nobody in the household has picked yet, or the first one when all are taken. */
 fun <T> firstFree(options: List<T>, taken: Collection<T>): T = options.firstOrNull { it !in taken } ?: options.first()
 
 /**
  * Creates a profile when [initial] is null, otherwise edits or deletes it. A new profile is only a
- * name, an animal and a colour; the speed limit and deleting come with editing. [others] are the
+ * name, an animal and a colour; the speed limit, the weight and deleting come with editing. [others] are the
  * rest of the household, whose animals and colours a new profile avoids. [sessions] is null
  * while the profile's workouts are still being counted.
  */
@@ -99,7 +105,7 @@ fun ProfileEditor(
     initial: Profile?,
     sessions: Int?,
     others: List<Profile>,
-    onSave: (name: String, animal: String, color: String, maxKmh: Float?) -> Unit,
+    onSave: (name: String, animal: String, color: String, maxKmh: Float?, weightKg: Int?) -> Unit,
     onDelete: () -> Unit,
     onCancel: () -> Unit,
 ) {
@@ -109,6 +115,7 @@ fun ProfileEditor(
         mutableStateOf(initial?.let { ProfileColor.of(it.color) } ?: firstFree(ProfileColor.entries, others.map { ProfileColor.of(it.color) }))
     }
     var limit by rememberSaveable(initial) { mutableStateOf(initial?.maxKmh?.roundToInt()?.coerceIn(MIN_LIMIT_KMH, MAX_LIMIT_KMH)) }
+    var weight by rememberSaveable(initial) { mutableStateOf(initial?.weightKg?.toString().orEmpty()) }
     var confirmingDelete by remember { mutableStateOf(false) }
 
     Row(Modifier.fillMaxSize()) {
@@ -141,6 +148,7 @@ fun ProfileEditor(
                 Field(R.string.field_color) { ColorRow(color, onPick = { color = it }) }
                 if (initial != null) {
                     Field(R.string.speed_limit) { LimitStepper(limit, onChange = { limit = it }) }
+                    Field(R.string.field_weight) { WeightField(weight, onChange = { weight = it.filter { c -> c in '0'..'9' }.take(3) }) }
                 }
             }
             Row(
@@ -154,8 +162,8 @@ fun ProfileEditor(
                     Text(stringResource(R.string.action_cancel), style = MaterialTheme.typography.bodyLarge, color = Palette.Sea)
                 }
                 Button(
-                    onClick = { onSave(name.trim(), animal, color.name, limit?.toFloat()) },
-                    enabled = name.isNotBlank(),
+                    onClick = { onSave(name.trim(), animal, color.name, limit?.toFloat(), weight.toIntOrNull()) },
+                    enabled = name.isNotBlank() && isValidWeight(weight),
                     modifier = Modifier.height(64.dp),
                     shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(
@@ -348,6 +356,44 @@ private fun LimitStepper(limit: Int?, onChange: (Int?) -> Unit) {
             stringResource(R.string.speed_limit_hint),
             style = MaterialTheme.typography.bodyMedium,
             color = Palette.Sea.copy(alpha = 0.8f),
+            modifier = Modifier.padding(start = 24.dp),
+        )
+    }
+}
+
+/** Whole kilos, or nothing; out of range it says what fits instead of what it is for. */
+@Composable
+private fun WeightField(weight: String, onChange: (String) -> Unit) {
+    val focusManager = LocalFocusManager.current
+    val valid = isValidWeight(weight)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        OutlinedTextField(
+            value = weight,
+            onValueChange = onChange,
+            modifier = Modifier.width(168.dp).testTag("weight"),
+            textStyle = MaterialTheme.typography.titleLarge.copy(color = Palette.Sea, fontFeatureSettings = "tnum"),
+            suffix = { Text(stringResource(R.string.weight_unit), style = MaterialTheme.typography.titleLarge, color = Palette.Sea.copy(alpha = 0.7f)) },
+            singleLine = true,
+            isError = !valid,
+            shape = MaterialTheme.shapes.large,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = Palette.Foam,
+                unfocusedContainerColor = Palette.Foam,
+                errorContainerColor = Palette.Foam,
+                focusedBorderColor = Palette.Sea,
+                unfocusedBorderColor = Palette.Sea.copy(alpha = 0.3f),
+                errorBorderColor = Palette.Coral,
+                cursorColor = Palette.Sea,
+                errorCursorColor = Palette.Sea,
+                errorTextColor = Palette.Sea,
+            ),
+        )
+        Text(
+            if (valid) stringResource(R.string.weight_hint) else stringResource(R.string.weight_out_of_range, MIN_WEIGHT_KG, MAX_WEIGHT_KG),
+            style = MaterialTheme.typography.bodyMedium,
+            color = Palette.Sea.copy(alpha = if (valid) 0.8f else 1f),
             modifier = Modifier.padding(start = 24.dp),
         )
     }

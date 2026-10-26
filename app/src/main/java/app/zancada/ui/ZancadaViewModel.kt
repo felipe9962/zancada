@@ -89,12 +89,12 @@ class ZancadaViewModel(
     }
 
     /** Creates a profile when [existing] is null, otherwise updates it, then returns to the picker. */
-    fun saveProfile(existing: Profile?, name: String, animal: String, color: String, maxKmh: Float?) {
+    fun saveProfile(existing: Profile?, name: String, animal: String, color: String, maxKmh: Float?, weightKg: Int?) {
         viewModelScope.launch {
             if (existing == null) {
-                repository.createProfile(name, animal, color, maxKmh)
+                repository.createProfile(name, animal, color, maxKmh, weightKg)
             } else {
-                repository.updateProfile(existing.copy(name = name, animal = animal, color = color, maxKmh = maxKmh))
+                repository.updateProfile(existing.copy(name = name, animal = animal, color = color, maxKmh = maxKmh, weightKg = weightKg))
             }
             returnToPicker()
         }

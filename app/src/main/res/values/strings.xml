@@ -39,6 +39,10 @@
     <string name="speed_limit_lower">Lower the limit</string>
     <string name="speed_limit_raise">Raise the limit</string>
     <string name="speed_limit_hint">The fastest the belt will go on this profile.</string>
+    <string name="field_weight">Weight (optional)</string>
+    <string name="weight_unit">kg</string>
+    <string name="weight_hint">Only to count kcal.</string>
+    <string name="weight_out_of_range">Between %1$d and %2$d kg</string>
     <string name="action_save">Save</string>
     <string name="action_cancel">Cancel</string>
     <string name="action_delete">Delete</string>
