@@ -7,7 +7,11 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.zancada.data.Repository
+import app.zancada.data.Profile
 import app.zancada.data.ZancadaDatabase
+import app.zancada.heartrate.FakeHeartRateMonitor
+import app.zancada.heartrate.MonitorDevice
+import app.zancada.heartrate.MonitorStatus
 import app.zancada.programs.Program
 import app.zancada.programs.Segment
 import app.zancada.treadmill.Phase
@@ -15,6 +19,7 @@ import app.zancada.treadmill.SimulatedTreadmill
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -42,6 +47,8 @@ class ZancadaViewModelTest {
     private lateinit var db: ZancadaDatabase
     private lateinit var repository: Repository
     private lateinit var viewModel: ZancadaViewModel
+    private val heartRate = FakeHeartRateMonitor()
+    private val strap = MonitorDevice("Polar H10 7A21", "C4:7A:21:00:00:01")
 
     @Before
     fun setUp() {
@@ -59,6 +66,7 @@ class ZancadaViewModelTest {
             createTreadmill = { SimulatedTreadmill(it) },
             Clock.systemDefaultZone(),
             background = CoroutineScope(Dispatchers.Main),
+            heartRate = heartRate,
         )
     }
 
@@ -316,6 +324,134 @@ class ZancadaViewModelTest {
 
         assertEquals(results.saved!!.sessionId, history.single().id)
         assertTrue(samples.isNotEmpty())
+    }
+
+    @Test
+    fun `a profile workout follows the profile's monitor`() = runTest {
+        val id = profileWithMonitor()
+
+        startAndWait(profileId = id)
+
+        assertEquals(strap, heartRate.following)
+    }
+
+    @Test
+    fun `a guest workout lets go of the last monitor`() = runTest {
+        heartRate.follow(strap)
+
+        startAndWait(profileId = null)
+
+        assertNull(heartRate.following)
+    }
+
+    @Test
+    fun `a profile without a monitor lets go of the last one`() = runTest {
+        heartRate.follow(strap)
+        val id = repository.createProfile("Bea", "🐙", "SEAWEED", maxKmh = null)
+
+        startAndWait(profileId = id)
+
+        assertNull(heartRate.following)
+    }
+
+    @Test
+    fun `the monitor is let go when the workout ends`() = runTest {
+        startAndWait(profileId = profileWithMonitor())
+        advanceTimeBy(70_000)
+
+        viewModel.finishWorkout()
+        awaitResults()
+
+        assertNull(heartRate.following)
+    }
+
+    @Test
+    fun `a workout whose screen goes away for good lets go of the monitor`() = runTest {
+        val store = ViewModelStore()
+        ViewModelProvider.create(store, viewModelFactory { initializer { viewModel } })[ZancadaViewModel::class]
+        startAndWait(profileId = profileWithMonitor())
+
+        store.clear()
+
+        assertNull(heartRate.following)
+    }
+
+    @Test
+    fun `the workout counts the pulse and the kcal for the profile's weight`() = runTest {
+        startAndWait(profileId = profileWithMonitor())
+        heartRate.bpm.value = 120
+        advanceTimeBy(70_000)
+
+        viewModel.finishWorkout()
+        val results = awaitResults()
+
+        assertEquals(120, results.summary.averageBpm)
+        assertTrue((results.summary.kcal ?: 0) > 0)
+    }
+
+    @Test
+    fun `a monitor picked during a workout is followed and remembered`() = runTest {
+        val id = repository.createProfile("Bea", "🐙", "SEAWEED", maxKmh = null)
+        startAndWait(profileId = id)
+
+        viewModel.useMonitor(strap)
+
+        assertEquals(strap, heartRate.following)
+        val bea = awaitProfile(id) { it.heartRateMonitorAddress != null }
+        assertEquals(strap.name, bea.heartRateMonitorName)
+        assertEquals(strap.address, bea.heartRateMonitorAddress)
+    }
+
+    @Test
+    fun `a guest's monitor lasts that workout only`() = runTest {
+        startAndWait(profileId = null)
+
+        viewModel.useMonitor(strap)
+        assertEquals(strap, heartRate.following)
+        advanceTimeBy(70_000)
+        viewModel.finishWorkout()
+        awaitResults()
+
+        assertNull(heartRate.following)
+    }
+
+    @Test
+    fun `a monitor found at a new address is remembered there`() = runTest {
+        val id = profileWithMonitor()
+        startAndWait(profileId = id)
+
+        heartRate.status.value = MonitorStatus.Connected(strap.copy(address = "C4:7A:21:00:00:02"))
+
+        awaitProfile(id) { it.heartRateMonitorAddress == "C4:7A:21:00:00:02" }
+    }
+
+    @Test
+    fun `another monitor connecting does not replace the profile's`() = runTest {
+        val id = profileWithMonitor()
+        startAndWait(profileId = id)
+
+        heartRate.status.value = MonitorStatus.Connected(MonitorDevice("Apple Watch", "11:22:33:44:55:66"))
+        advanceTimeBy(1_000)
+
+        assertEquals(strap.address, repository.profile(id)!!.heartRateMonitorAddress)
+    }
+
+    /** Ana weighs 70 kg and wears [strap]. */
+    private suspend fun profileWithMonitor(): Long {
+        val id = repository.createProfile("Ana", "🐬", "CORAL", maxKmh = null, weightKg = 70)
+        repository.updateProfile(repository.profile(id)!!.copy(heartRateMonitorName = strap.name, heartRateMonitorAddress = strap.address))
+        return id
+    }
+
+    private suspend fun awaitProfile(id: Long, until: (Profile) -> Boolean): Profile = withContext(Dispatchers.Default) {
+        withTimeout(5_000) {
+            var profile = repository.profile(id)!!
+            while (!until(profile)) {
+                delay(10)
+                profile = repository.profile(id)!!
+            }
+            profile
+        }
     }
 
     private suspend fun startAndWait(profileId: Long?, program: Program? = null) {

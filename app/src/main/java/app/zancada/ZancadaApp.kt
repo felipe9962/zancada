@@ -1,9 +1,13 @@
 package app.zancada
 
 import android.app.Application
+import android.os.Build
 import androidx.room.Room
 import app.zancada.data.Repository
 import app.zancada.data.ZancadaDatabase
+import app.zancada.heartrate.BleHeartRateMonitor
+import app.zancada.heartrate.HeartRateMonitor
+import app.zancada.heartrate.SimulatedHeartRateMonitor
 import app.zancada.programs.Program
 import app.zancada.programs.parsePrograms
 import app.zancada.treadmill.SimulatedTreadmill
@@ -38,6 +42,11 @@ class ZancadaApp : Application() {
     private val boardLazy = lazy { ConsoleBoard(this, appScope) }
     val board: ConsoleBoard by boardLazy
 
+    /** The console's own Bluetooth; a strap that only exists in memory on the emulator, where no monitor is near. */
+    val heartRate: HeartRateMonitor by lazy {
+        if (Build.HARDWARE in EMULATOR_HARDWARE) SimulatedHeartRateMonitor(appScope) else BleHeartRateMonitor(this, appScope)
+    }
+
     /** The real belt whenever the board is plugged in, even if it cannot be used; the simulator only away from the console. */
     val createTreadmill: suspend (CoroutineScope) -> Treadmill = { scope ->
         if (board.present) {
@@ -48,3 +57,5 @@ class ZancadaApp : Application() {
         }
     }
 }
+
+private val EMULATOR_HARDWARE = setOf("ranchu", "goldfish")

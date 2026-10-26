@@ -11,6 +11,9 @@ import app.zancada.data.Profile
 import app.zancada.data.Repository
 import app.zancada.data.SampleRow
 import app.zancada.data.Session
+import app.zancada.heartrate.HeartRateMonitor
+import app.zancada.heartrate.MonitorDevice
+import app.zancada.heartrate.MonitorStatus
 import app.zancada.programs.Caps
 import app.zancada.programs.Program
 import app.zancada.treadmill.Phase
@@ -39,6 +42,8 @@ class ZancadaViewModel(
     private val clock: Clock,
     /** Outlives this ViewModel, to stop the belt of a workout it leaves behind. */
     private val background: CoroutineScope,
+    /** Outlives every workout, so each one says whose monitor to follow. */
+    val heartRate: HeartRateMonitor,
 ) : ViewModel() {
     private val backStack = ArrayDeque<Screen>(listOf(Screen.Picker))
     private val _screen = MutableStateFlow<Screen>(Screen.Picker)
@@ -59,6 +64,9 @@ class ZancadaViewModel(
 
     /** Owns the belt and the player, so ending a workout stops everything it started. */
     private var workoutScope: CoroutineScope? = null
+
+    /** Whose workout is in progress; null for a guest and between workouts. */
+    private var workoutProfileId: Long? = null
 
     private val _stopHint = MutableStateFlow(false)
 
@@ -142,9 +150,14 @@ class ZancadaViewModel(
             }
             val belt = createTreadmill(scope)
             val caps = Caps.forProfile(belt.limits, profile?.maxKmh, guest = profileId == null)
-            val workout = WorkoutPlayer(belt, program, caps, clock, scope)
+            // The last workout's monitor may still be followed; only this profile's own one goes on.
+            val monitor = profile?.heartRateMonitor
+            if (monitor != null) heartRate.follow(monitor) else heartRate.release()
+            val workout = WorkoutPlayer(belt, program, caps, clock, scope, profile?.weightKg, heartRate.bpm)
             treadmill = belt
             player = workout
+            workoutProfileId = profileId
+            if (profileId != null) scope.launch { rememberWhereMonitorIs(profileId) }
             workout.begin()
             navigate(Screen.Workout)
 
@@ -154,8 +167,11 @@ class ZancadaViewModel(
             val household = repository.household()
             treadmill = null
             player = null
+            workoutProfileId = null
             workoutScope = null
             scope.cancel()
+            // Otherwise the next one to train, or a guest, would record this monitor's pulse.
+            heartRate.release()
             stopHintJob?.cancel()
             _stopHint.value = false
             // Back from the results returns to where the workout started, not to the workout.
@@ -172,6 +188,7 @@ class ZancadaViewModel(
 
     /** Gone for good mid-workout, swiped away say: nothing else would ever stop the belt. */
     override fun onCleared() {
+        heartRate.release()
         // The workout's scope went with viewModelScope, so the belt is stopped from outside both.
         val belt = treadmill ?: return
         background.launch {
@@ -198,12 +215,42 @@ class ZancadaViewModel(
         _household.value = household
     }
 
+    /** Follows [device] for the workout in progress, and from then on for its profile; a guest's lasts that workout. */
+    fun useMonitor(device: MonitorDevice) {
+        if (player == null) return
+        heartRate.follow(device)
+        val profileId = workoutProfileId ?: return
+        viewModelScope.launch {
+            val profile = repository.profile(profileId) ?: return@launch
+            repository.updateProfile(profile.copy(heartRateMonitorName = device.name, heartRateMonitorAddress = device.address))
+        }
+    }
+
+    /** A watch can come back at a new address each time: the next workout tries the one it has today first. */
+    private suspend fun rememberWhereMonitorIs(profileId: Long) {
+        heartRate.status.collect { status ->
+            val device = (status as? MonitorStatus.Connected)?.device ?: return@collect
+            val profile = repository.profile(profileId) ?: return@collect
+            // Another name is not this profile's monitor, whatever the last workout left connected.
+            if (profile.heartRateMonitorName == device.name && profile.heartRateMonitorAddress != device.address) {
+                repository.updateProfile(profile.copy(heartRateMonitorAddress = device.address))
+            }
+        }
+    }
+
     companion object {
         private const val RECENT_SESSIONS = 3
         private const val STOP_HINT_MS = 3_000L
 
+        private val Profile.heartRateMonitor: MonitorDevice?
+            get() {
+                val name = heartRateMonitorName ?: return null
+                val address = heartRateMonitorAddress ?: return null
+                return MonitorDevice(name, address)
+            }
+
         fun factory(app: ZancadaApp): ViewModelProvider.Factory = viewModelFactory {
-            initializer { ZancadaViewModel(app.repository, app.programs, app.createTreadmill, Clock.systemDefaultZone(), app.appScope) }
+            initializer { ZancadaViewModel(app.repository, app.programs, app.createTreadmill, Clock.systemDefaultZone(), app.appScope, app.heartRate) }
         }
     }
 }
