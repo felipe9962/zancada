@@ -87,7 +87,8 @@ private val SeaMuted = Palette.Sea.copy(alpha = 0.72f)
  * The workout, readable at arm's length from the belt: time in the middle, speed and incline on
  * either side with their buttons, the route on the sand. STOP never moves, and the pause keeps
  * its buttons far from it, so a second press on STOP cannot resume. [monitorPicker], when given,
- * takes the readouts' place while the belt runs; a pause takes over from it.
+ * takes the readouts' place while the belt runs, below the notice of a coming change; a pause
+ * takes over from it.
  */
 @Composable
 fun WorkoutScreen(
@@ -119,7 +120,10 @@ fun WorkoutScreen(
                 if (paused) {
                     PausedPanel(state.pause ?: PauseReason.USER, state.treadmill, state.kcal, kind, onResume, onFinish)
                 } else if (monitorPicker != null) {
-                    monitorPicker()
+                    Column(Modifier.fillMaxSize()) {
+                        Banners(state, kind)
+                        Box(Modifier.weight(1f).fillMaxWidth()) { monitorPicker() }
+                    }
                 } else {
                     RunningPanel(state, kind, bpm, monitor, onKmh, onIncline, onPulse)
                 }
@@ -175,31 +179,7 @@ private fun RunningPanel(
     val belt = state.treadmill
     val locale = LocalConfiguration.current.locales[0]
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().height(BannerHeight), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) {
-                val notice = state.notice
-                // The coming change matters more than the current one, which is already on the readouts.
-                if (notice != null) {
-                    Banner(
-                        stringResource(R.string.notice_in, notice.inSeconds, compact(notice.kmh, locale), compact(notice.incline, locale)),
-                        Palette.Sun,
-                    )
-                } else if (kind == TreadmillKind.GUIDE) {
-                    Banner(stringResource(R.string.guide_set, compact(belt.kmh, locale), compact(belt.incline, locale)), Palette.Foam)
-                }
-            }
-            if (kind == TreadmillKind.SIMULATED) {
-                Text(
-                    stringResource(R.string.simulation_chip),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = FoamMuted,
-                    modifier = Modifier
-                        .padding(start = 24.dp)
-                        .border(1.5.dp, FoamMuted, CircleShape)
-                        .padding(horizontal = 20.dp, vertical = 10.dp),
-                )
-            }
-        }
+        Banners(state, kind)
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             Row(Modifier.fillMaxWidth()) {
                 Setting(
@@ -231,6 +211,41 @@ private fun RunningPanel(
                     modifier = Modifier.weight(1f).alignByBaseline(),
                 )
             }
+        }
+    }
+}
+
+/**
+ * The notice of a coming change, or in guide mode what to set: whatever else fills the blue zone,
+ * this row stays above it, so nobody is surprised by the belt.
+ */
+@Composable
+private fun Banners(state: WorkoutState, kind: TreadmillKind) {
+    val belt = state.treadmill
+    val locale = LocalConfiguration.current.locales[0]
+    Row(Modifier.fillMaxWidth().height(BannerHeight), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) {
+            val notice = state.notice
+            // The coming change matters more than the current one, which is already on the readouts.
+            if (notice != null) {
+                Banner(
+                    stringResource(R.string.notice_in, notice.inSeconds, compact(notice.kmh, locale), compact(notice.incline, locale)),
+                    Palette.Sun,
+                )
+            } else if (kind == TreadmillKind.GUIDE) {
+                Banner(stringResource(R.string.guide_set, compact(belt.kmh, locale), compact(belt.incline, locale)), Palette.Foam)
+            }
+        }
+        if (kind == TreadmillKind.SIMULATED) {
+            Text(
+                stringResource(R.string.simulation_chip),
+                style = MaterialTheme.typography.bodyLarge,
+                color = FoamMuted,
+                modifier = Modifier
+                    .padding(start = 24.dp)
+                    .border(1.5.dp, FoamMuted, CircleShape)
+                    .padding(horizontal = 20.dp, vertical = 10.dp),
+            )
         }
     }
 }

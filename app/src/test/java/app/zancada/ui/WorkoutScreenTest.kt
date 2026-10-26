@@ -249,6 +249,22 @@ class WorkoutScreenTest {
     }
 
     @Test
+    fun `a coming change shows over the monitor list`() {
+        paint(running.copy(notice = Notice(kmh = 5.5f, incline = 1f, inSeconds = 5)), monitorPicker = { Text("Lista de pulsómetros") })
+
+        composeRule.onNodeWithText("En 5 s: 5,5 km/h · 1 %").assertExists()
+        composeRule.onNodeWithText("Lista de pulsómetros").assertExists()
+    }
+
+    @Test
+    fun `the guide still says what to set over the monitor list`() {
+        paint(running, kind = TreadmillKind.GUIDE, monitorPicker = { Text("Lista de pulsómetros") })
+
+        composeRule.onNodeWithText("Pon 5 km/h y 0,5 %").assertExists()
+        composeRule.onNodeWithText("Lista de pulsómetros").assertExists()
+    }
+
+    @Test
     fun `a pause takes over from the monitor list`() {
         paint(paused(PauseReason.BOARD), monitorPicker = { Text("Lista de pulsómetros") })
 
