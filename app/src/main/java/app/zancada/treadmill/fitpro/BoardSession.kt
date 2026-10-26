@@ -78,8 +78,8 @@ class BoardSession(
     /** A request is waiting for its answer, so an error frame now is that answer. */
     @Volatile private var awaiting = false
 
-    /** The last workout phase the app sent; the board's own report of it may still be on its way. */
-    @Volatile private var phaseSent: Float? = null
+    /** The app sent RUNNING and the board has not reported moving since, so the belt may be starting. */
+    @Volatile private var runningUnreported = false
 
     private val _state = MutableStateFlow(BoardState())
     val state: StateFlow<BoardState> = _state.asStateFlow()
@@ -115,7 +115,7 @@ class BoardSession(
     private suspend fun read(): Boolean {
         _state.value = BoardState(link = LinkState.CONNECTING)
         // The board may have been power-cycled since: what it was last sent is read again below.
-        phaseSent = null
+        runningUnreported = false
         val supported = mutableSetOf<Int>()
         val answered = transact(FitPro.unsubscribeAll(), SETUP_TIMEOUT_MS) {
             it is Frame.Ack && it.requestType == RequestType.UNSUBSCRIBE
@@ -203,7 +203,7 @@ class BoardSession(
      * at every start. It only takes the unlock in idle, so a lock found with the key out waits for the run.
      */
     private fun nothingToPause(): Boolean =
-        !state.value.moving && state.value.fault == null && phaseSent != BoardPhase.RUNNING.code.toFloat()
+        !state.value.moving && state.value.fault == null && !runningUnreported
 
     private suspend fun unlockIdle(): Boolean {
         val values = state.value.values
@@ -254,7 +254,9 @@ class BoardSession(
                     feature != Feature.WORKOUT_STATE && state.value.values[feature] == value -> Outcome.OK
                     feature == Feature.WORKOUT_STATE && value == BoardPhase.PAUSED.code.toFloat() &&
                         nothingToPause() -> Outcome.OK
-                    else -> null.also { if (feature == Feature.WORKOUT_STATE) phaseSent = value }
+                    else -> null.also {
+                        if (feature == Feature.WORKOUT_STATE) runningUnreported = value == BoardPhase.RUNNING.code.toFloat()
+                    }
                 }
             },
         ) {
@@ -320,6 +322,7 @@ class BoardSession(
 
     private fun onEvent(event: Frame.Event, before: BoardState) {
         val current = state.value
+        if (event.feature == Feature.WORKOUT_STATE && current.moving) runningUnreported = false
         when (event.feature) {
             Feature.KEY_COOKED -> if (event.value != 0f) _keys.tryEmit(event.value.toInt())
             Feature.CONTROLLER_ERROR -> if (event.value != 0f) fail("motor controller error ${event.value}")

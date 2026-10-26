@@ -232,6 +232,26 @@ class BoardTreadmillTest {
     }
 
     @Test
+    fun `a start called off with its run already sent is still paused`() = runTest {
+        val (board, treadmill, session) = treadmillWithSession()
+        board.silent = true
+
+        // The screen goes away while the board has not answered the run yet.
+        val start = backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { treadmill.start(kmh = 3f, incline = 0f) }
+        runCurrent()
+        assertTrue((Feature.WORKOUT_STATE to 3f) in board.writes)
+        start.cancel()
+        runCurrent()
+        board.silent = false
+        board.clearSent()
+
+        treadmill.pause()
+        treadmill.finish()
+        assertEquals(paused, board.writes.firstOrNull())
+        assertNull(session.state.value.fault)
+    }
+
+    @Test
     fun `a new workout reopens a board left with a fault`() = runTest {
         val (_, treadmill, session) = treadmillWithSession()
         session.fail("test")

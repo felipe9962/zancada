@@ -413,6 +413,19 @@ class BoardSessionTest {
     }
 
     @Test
+    fun `a pause after the physical STOP is not sent`() = runTest {
+        val (board, session) = running()
+        // The board reported it ran, then paused itself: nothing the app sent is still on its way.
+        board.pressStop()
+        runCurrent()
+        board.clearSent()
+
+        assertTrue(session.pause())
+        assertEquals(emptyList<Pair<Int, Float>>(), board.writes)
+        assertNull(session.state.value.fault)
+    }
+
+    @Test
     fun `a belt that resumes while faulted is paused again`() = runTest {
         val (board, session) = running()
         // The board takes the pause, then refuses to close the session.

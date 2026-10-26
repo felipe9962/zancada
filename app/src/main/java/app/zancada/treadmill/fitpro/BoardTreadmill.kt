@@ -95,9 +95,7 @@ class BoardTreadmill(
     }
 
     override suspend fun pause() {
-        val board = session.state.value
-        // Pausing a board at rest may be refused, which would read as a fault.
-        if (board.phase in AT_REST && board.fault == null && !starting) return
+        // A board at rest is left alone by the session, unless a run it has not reported went out.
         val duringStart = starting
         if (duringStart) stopped = true
         session.pause()
