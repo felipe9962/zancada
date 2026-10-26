@@ -147,6 +147,33 @@ class BoardTreadmillTest {
     }
 
     @Test
+    fun `the safety key pulled while the belt starts holds the workout, paused`() = runTest {
+        // Opened with the key out, so the idle lock is still on and the start lifts it.
+        val (board, treadmill) = treadmillWithSession(
+            Feature.SYSTEM_MODE to SystemMode.KEY_OUT.toFloat(),
+            Feature.IDLE_SYSTEM_MODE_LOCK to 1f,
+        )
+        board.push(Feature.SYSTEM_MODE, SystemMode.IDLE.toFloat())
+        runCurrent()
+        // The key comes out again once the board is unlocked, before the run goes out.
+        board.afterWrite = { feature, _ ->
+            if (feature == Feature.IDLE_SYSTEM_MODE_LOCK) board.push(Feature.SYSTEM_MODE, SystemMode.KEY_OUT.toFloat())
+        }
+
+        treadmill.start(kmh = 3f, incline = 0f)
+        runCurrent()
+        assertEquals(listOf(Feature.IDLE_SYSTEM_MODE_LOCK to 0f), board.writes)
+        assertEquals(Phase.PAUSED, treadmill.state.value.phase)
+        assertTrue(treadmill.state.value.keyOut)
+
+        board.push(Feature.SYSTEM_MODE, SystemMode.IDLE.toFloat())
+        runCurrent()
+        treadmill.resume(kmh = 3f, incline = 0f)
+        runCurrent()
+        assertEquals(Phase.RUNNING, treadmill.state.value.phase)
+    }
+
+    @Test
     fun `a fault shows as an error with its reason`() = runTest {
         val (board, treadmill) = treadmill()
         treadmill.start(kmh = 3f, incline = 0f)

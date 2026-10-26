@@ -122,7 +122,8 @@ class BoardTreadmill(
         wantedKmh = limits.clampKmh(kmh)
         wantedIncline = limits.clampIncline(incline)
         try {
-            session.run(wantedKmh, wantedIncline)
+            // The key coming out on the way stops the run, maybe before the belt moved: it waits, paused.
+            if (!session.run(wantedKmh, wantedIncline) && session.state.value.keyOut) held.value = true
         } finally {
             starting = false
         }

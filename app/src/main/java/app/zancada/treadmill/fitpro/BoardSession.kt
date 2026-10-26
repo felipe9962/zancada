@@ -72,7 +72,10 @@ class BoardSession(
     private val opening = Mutex()
     private val reader = PacketReader()
 
-    /** Bumped by every pause, the app's or the physical STOP, so the writes it interrupts are not sent. */
+    /**
+     * Bumped by every pause, the app's, the physical STOP or the safety key coming out, so the
+     * writes it interrupts are not sent. Read before [usable], so a pause between the two still counts.
+     */
     private val pauses = AtomicInteger()
 
     /** A request is waiting for its answer, so an error frame now is that answer. */
@@ -143,8 +146,8 @@ class BoardSession(
      * A pause that comes on the way stops what is not sent yet, RUNNING included.
      */
     suspend fun run(kph: Float, grade: Float): Boolean {
-        if (!usable()) return false
         val generation = pauses.get()
+        if (!usable()) return false
         return unlockIdle() && control(Feature.WORKOUT_STATE, BoardPhase.RUNNING, generation) &&
             control(Feature.TARGET_KPH, clampKph(kph), generation) &&
             control(Feature.TARGET_GRADE, clampGrade(grade), generation)
@@ -155,17 +158,23 @@ class BoardSession(
      * 2 km/h. Like [run], it stops sending once the belt is paused.
      */
     suspend fun restore(kph: Float, grade: Float): Boolean {
-        if (!usable() || state.value.phase != BoardPhase.RUNNING) return false
         val generation = pauses.get()
+        if (!usable() || state.value.phase != BoardPhase.RUNNING) return false
         return control(Feature.TARGET_KPH, clampKph(kph), generation) &&
             control(Feature.TARGET_GRADE, clampGrade(grade), generation)
     }
 
     /** False, with nothing sent, when a pause comes before the write goes out. */
-    suspend fun setSpeed(kph: Float): Boolean = usable() && control(Feature.TARGET_KPH, clampKph(kph), pauses.get())
+    suspend fun setSpeed(kph: Float): Boolean {
+        val generation = pauses.get()
+        return usable() && control(Feature.TARGET_KPH, clampKph(kph), generation)
+    }
 
     /** False, with nothing sent, when a pause comes before the write goes out. */
-    suspend fun setGrade(grade: Float): Boolean = usable() && control(Feature.TARGET_GRADE, clampGrade(grade), pauses.get())
+    suspend fun setGrade(grade: Float): Boolean {
+        val generation = pauses.get()
+        return usable() && control(Feature.TARGET_GRADE, clampGrade(grade), generation)
+    }
 
     /**
      * Pauses the belt. Sent whenever it could be moving: the board says so, a RUNNING went out
@@ -326,7 +335,11 @@ class BoardSession(
         when (event.feature) {
             Feature.KEY_COOKED -> if (event.value != 0f) _keys.tryEmit(event.value.toInt())
             Feature.CONTROLLER_ERROR -> if (event.value != 0f) fail("motor controller error ${event.value}")
-            Feature.SYSTEM_MODE -> if (event.value == SystemMode.ERROR.toFloat()) fail("board in error mode")
+            Feature.SYSTEM_MODE -> when {
+                event.value == SystemMode.ERROR.toFloat() -> fail("board in error mode")
+                // The key coming out stops the belt like a pause: the writes it interrupts must not go out.
+                current.keyOut && !before.keyOut -> pauses.incrementAndGet()
+            }
             Feature.WORKOUT_STATE -> when {
                 // The physical STOP is a pause too: the writes it interrupts must not go out.
                 before.moving && !current.moving -> pauses.incrementAndGet()

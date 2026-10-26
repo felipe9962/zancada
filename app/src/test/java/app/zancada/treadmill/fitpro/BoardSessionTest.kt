@@ -357,6 +357,19 @@ class BoardSessionTest {
     }
 
     @Test
+    fun `a speed change queued behind the safety key coming out is not sent`() = runTest {
+        val (board, session) = running()
+
+        val incline = backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { session.setGrade(2f) }
+        val speed = backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { session.setSpeed(4f) }
+        board.push(Feature.SYSTEM_MODE, SystemMode.KEY_OUT.toFloat())
+        joinAll(incline, speed)
+
+        assertEquals(listOf(Feature.TARGET_GRADE to 2f), board.writes)
+        assertNull(session.state.value.fault)
+    }
+
+    @Test
     fun `a physical stop right after running keeps the speed and grade from being sent`() = runTest {
         val (board, session) = opened()
         board.afterWrite = { feature, value ->
