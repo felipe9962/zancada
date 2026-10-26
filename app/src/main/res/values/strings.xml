@@ -95,6 +95,8 @@
     <string name="pause_totals" translatable="false">%1$s · %2$s</string>
     <string name="workout_stage" translatable="false">%1$s · %2$s</string>
     <string name="with_kcal" translatable="false">%1$s · %2$d kcal</string>
+    <string name="unit_kcal" translatable="false">kcal</string>
+    <string name="kcal_amount" translatable="false">%1$d kcal</string>
     <string name="pulse_no_reading" translatable="false">—</string>
     <string name="action_resume">Resume</string>
     <string name="action_finish">Finish</string>
@@ -143,6 +145,7 @@
     <string name="results_guest">Not saved: you\'re training as a guest</string>
     <string name="results_too_short">Under a minute: not saved</string>
     <string name="results_error">The treadmill stopped with an error</string>
+    <string name="results_pulse">Pulse: %1$d bpm on average, %2$d at most</string>
     <string name="action_continue">Continue</string>
 
     <string name="history_title">All workouts</string>

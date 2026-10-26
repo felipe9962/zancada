@@ -200,15 +200,29 @@ private fun ErrorLine() {
     )
 }
 
-/** Time, distance and climb, each number with its unit on the baseline. */
+/**
+ * Time, distance, climb and the kcal when there is a weight, each number with its unit on the
+ * baseline. The pulse goes under them when there was a reading.
+ */
 @Composable
 private fun Totals(summary: Summary, modifier: Modifier = Modifier) {
     val locale = LocalConfiguration.current.locales[0]
     val km = kilometres(summary.meters, locale)
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(56.dp)) {
-        Total(clockTime(summary.seconds), unit = null)
-        Total(if (summary.estimated) stringResource(R.string.approximately, km) else km, stringResource(R.string.unit_km))
-        Total(summary.ascentM.roundToInt().toString(), stringResource(R.string.unit_ascent))
+    Column(modifier) {
+        Row(horizontalArrangement = Arrangement.spacedBy(56.dp)) {
+            Total(clockTime(summary.seconds), unit = null)
+            Total(if (summary.estimated) stringResource(R.string.approximately, km) else km, stringResource(R.string.unit_km))
+            Total(summary.ascentM.roundToInt().toString(), stringResource(R.string.unit_ascent))
+            summary.kcal?.let { Total(it.toString(), stringResource(R.string.unit_kcal)) }
+        }
+        if (summary.averageBpm != null && summary.maxBpm != null) {
+            Text(
+                stringResource(R.string.results_pulse, summary.averageBpm, summary.maxBpm),
+                style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+                color = SeaMuted,
+                modifier = Modifier.padding(top = 16.dp),
+            )
+        }
     }
 }
 

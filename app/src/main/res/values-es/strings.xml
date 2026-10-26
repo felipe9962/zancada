@@ -132,6 +132,7 @@
     <string name="results_guest">No se ha guardado: entrenas como invitado</string>
     <string name="results_too_short">Menos de un minuto: no se guarda</string>
     <string name="results_error">La cinta se ha parado por un error</string>
+    <string name="results_pulse">Pulso: %1$d ppm de media, %2$d de máximo</string>
     <string name="action_continue">Seguir</string>
 
     <string name="history_title">Todos los entrenos</string>

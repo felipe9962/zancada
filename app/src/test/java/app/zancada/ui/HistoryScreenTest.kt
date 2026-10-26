@@ -32,7 +32,7 @@ class HistoryScreenTest {
     private val opened = mutableListOf<Long>()
     private var backed = false
 
-    private fun session(id: Long, day: String, estimated: Boolean = false): Session {
+    private fun session(id: Long, day: String, estimated: Boolean = false, kcal: Int? = null): Session {
         val start = LocalDate.parse(day).atTime(LocalTime.NOON).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
         return Session(
             id = id,
@@ -47,6 +47,7 @@ class HistoryScreenTest {
             averageKmh = 5f,
             maxKmh = 5.5f,
             xp = 25,
+            kcal = kcal,
         )
     }
 
@@ -69,6 +70,20 @@ class HistoryScreenTest {
 
         composeRule.onAllNodesWithTag("session-row")[0].assert(hasText("25 oct", substring = true))
         composeRule.onAllNodesWithTag("session-row")[1].assert(hasText("20 oct", substring = true))
+    }
+
+    @Test
+    fun `a row shows its kcal`() {
+        paint(listOf(session(1, "2026-10-20", kcal = 210)))
+
+        composeRule.onNodeWithTag("session-row").assert(hasText("210 kcal"))
+    }
+
+    @Test
+    fun `a row without kcal shows none`() {
+        paint(listOf(session(1, "2026-10-20")))
+
+        composeRule.onNodeWithText("kcal", substring = true).assertDoesNotExist()
     }
 
     @Test

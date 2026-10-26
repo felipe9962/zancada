@@ -167,6 +167,7 @@ private fun SessionCard(
             Text(stringResource(R.string.duration_minutes, session.seconds / 60), style = figures, color = Palette.Sea)
             Text(distance(session.meters, session.estimated, locale), style = figures, color = Palette.Sea)
             Text(stringResource(R.string.ascent_meters, session.ascentM.roundToInt()), style = figures, color = SeaMuted)
+            session.kcal?.let { Text(stringResource(R.string.kcal_amount, it), style = figures, color = SeaMuted) }
             Icon(
                 painterResource(R.drawable.ic_chevron_right),
                 contentDescription = null,

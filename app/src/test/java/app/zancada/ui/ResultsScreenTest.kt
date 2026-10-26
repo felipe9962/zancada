@@ -30,7 +30,14 @@ class ResultsScreenTest {
     private val ana = Profile(id = 1, name = "Ana", animal = "🐬", color = "CORAL", maxKmh = null, createdAt = 0)
     private var continued = false
 
-    private fun summary(seconds: Int, estimated: Boolean = false, error: String? = null) = Summary(
+    private fun summary(
+        seconds: Int,
+        estimated: Boolean = false,
+        error: String? = null,
+        kcal: Int? = null,
+        averageBpm: Int? = null,
+        maxBpm: Int? = null,
+    ) = Summary(
         programId = "beach",
         start = Instant.parse("2026-10-25T10:00:00Z"),
         end = Instant.parse("2026-10-25T10:00:00Z").plusSeconds(seconds.toLong()),
@@ -42,6 +49,9 @@ class ResultsScreenTest {
         maxKmh = 5.5f,
         samples = emptyList(),
         error = error,
+        kcal = kcal,
+        averageBpm = averageBpm,
+        maxBpm = maxBpm,
     )
 
     private fun saved(
@@ -128,6 +138,43 @@ class ResultsScreenTest {
         paint(summary(1500, error = "E7"), saved())
 
         composeRule.onNodeWithText("La cinta se ha parado por un error").assertExists()
+    }
+
+    @Test
+    fun `the kcal join the totals`() {
+        paint(summary(1500, kcal = 210), saved())
+
+        composeRule.onNodeWithText("210").assertExists()
+        composeRule.onNodeWithText("kcal").assertExists()
+    }
+
+    @Test
+    fun `no kcal without a weight`() {
+        paint(summary(1500), saved())
+
+        composeRule.onNodeWithText("kcal", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `the pulse shows its average and maximum`() {
+        paint(summary(1500, averageBpm = 128, maxBpm = 162), saved())
+
+        composeRule.onNodeWithText("Pulso: 128 ppm de media, 162 de máximo").assertExists()
+    }
+
+    @Test
+    fun `no pulse without a reading`() {
+        paint(summary(1500), saved())
+
+        composeRule.onNodeWithText("Pulso", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `a guest sees the kcal and pulse too`() {
+        paint(summary(1500, kcal = 210, averageBpm = 128, maxBpm = 162), saved = null, guest = true)
+
+        composeRule.onNodeWithText("210").assertExists()
+        composeRule.onNodeWithText("Pulso: 128 ppm de media, 162 de máximo").assertExists()
     }
 
     @Test
