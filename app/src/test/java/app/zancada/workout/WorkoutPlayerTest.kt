@@ -14,6 +14,8 @@ import app.zancada.treadmill.fitpro.BoardTreadmill
 import app.zancada.treadmill.fitpro.FakeBoard
 import app.zancada.treadmill.fitpro.Feature
 import app.zancada.treadmill.fitpro.SystemMode
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -30,17 +32,23 @@ class WorkoutPlayerTest {
     private val twoSegments = listOf(Segment(10, 4f, 0f), Segment(10, 6f, 2f))
     private val clock = Clock.fixed(Instant.parse("2026-10-25T17:00:00Z"), ZoneOffset.UTC)
 
-    private fun TestScope.player(segments: List<Segment>?, guest: Boolean = false) =
-        playerOn(SimulatedTreadmill(backgroundScope), segments, guest)
+    private fun TestScope.player(
+        segments: List<Segment>?,
+        guest: Boolean = false,
+        weightKg: Int? = null,
+        bpm: StateFlow<Int?> = MutableStateFlow(null),
+    ) = playerOn(SimulatedTreadmill(backgroundScope), segments, guest, weightKg, bpm)
 
     private fun <T : Treadmill> TestScope.playerOn(
         treadmill: T,
         segments: List<Segment>?,
         guest: Boolean = false,
+        weightKg: Int? = null,
+        bpm: StateFlow<Int?> = MutableStateFlow(null),
     ): Pair<T, WorkoutPlayer> {
         val program = segments?.let { Program("test", it) }
         val caps = Caps.forProfile(treadmill.limits, profileMaxKmh = null, guest = guest)
-        return treadmill to WorkoutPlayer(treadmill, program, caps, clock, backgroundScope)
+        return treadmill to WorkoutPlayer(treadmill, program, caps, clock, backgroundScope, weightKg, bpm)
     }
 
     /** A quick start on the real belt's code, driving [board] through an open session. */
@@ -197,6 +205,75 @@ class WorkoutPlayerTest {
         assertEquals(3.6f, summary.averageKmh, 0.01f)
         assertEquals(listOf(5, 10), summary.samples.map { it.second })
         assertTrue(summary.ascentM > 0f)
+    }
+
+    @Test
+    fun `kcal add up second by second with a weight`() = runTest {
+        // 4.8 km/h on the flat is 8 ml/kg/min: 3 kcal a minute for 75 kg.
+        val (_, player) = player(listOf(Segment(60, 4.8f, 0f)), weightKg = 75)
+        player.begin()
+        advanceTimeBy(30_100)
+        assertEquals(1.5f, player.state.value.kcal!!, 0.01f)
+
+        advanceTimeBy(30_000)
+        assertEquals(3, player.state.value.summary!!.kcal)
+    }
+
+    @Test
+    fun `without a weight there are no kcal`() = runTest {
+        val (_, player) = player(listOf(Segment(10, 4.8f, 0f)))
+        player.begin()
+        advanceTimeBy(5_100)
+        assertNull(player.state.value.kcal)
+
+        advanceTimeBy(5_000)
+        assertNull(player.state.value.summary!!.kcal)
+    }
+
+    @Test
+    fun `the pulse average leaves out the seconds without a reading`() = runTest {
+        val bpm = MutableStateFlow<Int?>(100)
+        val (_, player) = player(listOf(Segment(30, 4f, 0f)), bpm = bpm)
+        player.begin()
+        advanceTimeBy(10_100)
+        bpm.value = null
+        advanceTimeBy(10_000)
+        bpm.value = 130
+        advanceTimeBy(10_000)
+
+        val summary = player.state.value.summary!!
+        assertEquals(115, summary.averageBpm)
+        assertEquals(130, summary.maxBpm)
+        assertEquals(listOf(100, 100, null, null, 130, 130), summary.samples.map { it.bpm })
+    }
+
+    @Test
+    fun `without a monitor there is no pulse`() = runTest {
+        val (_, player) = player(listOf(Segment(10, 4f, 0f)))
+        player.begin()
+        advanceTimeBy(10_100)
+
+        val summary = player.state.value.summary!!
+        assertNull(summary.averageBpm)
+        assertNull(summary.maxBpm)
+        assertEquals(listOf(null, null), summary.samples.map { it.bpm })
+    }
+
+    @Test
+    fun `a pulse read while paused does not count`() = runTest {
+        val bpm = MutableStateFlow<Int?>(90)
+        val (treadmill, player) = player(listOf(Segment(20, 4f, 0f)), bpm = bpm)
+        player.begin()
+        advanceTimeBy(10_100)
+        player.pause()
+        bpm.value = 180
+        advanceTimeBy(5_000)
+        bpm.value = 90
+        player.resume()
+        advanceTimeBy(10_100)
+
+        assertEquals(Phase.IDLE, treadmill.state.value.phase)
+        assertEquals(90, player.state.value.summary!!.maxBpm)
     }
 
     @Test

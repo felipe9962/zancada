@@ -144,6 +144,10 @@ private fun Summary.toSession(profileId: Long, xp: Int) = Session(
     averageKmh = averageKmh,
     maxKmh = maxKmh,
     xp = xp,
+    kcal = kcal,
+    averageBpm = averageBpm,
+    maxBpm = maxBpm,
 )
 
-private fun Summary.toSampleRows() = samples.map { SampleRow(sessionId = 0, second = it.second, kmh = it.kmh, incline = it.incline) }
+private fun Summary.toSampleRows() =
+    samples.map { SampleRow(sessionId = 0, second = it.second, kmh = it.kmh, incline = it.incline, bpm = it.bpm) }

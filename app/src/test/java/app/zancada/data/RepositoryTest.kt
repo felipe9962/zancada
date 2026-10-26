@@ -122,6 +122,24 @@ class RepositoryTest {
     }
 
     @Test
+    fun `kcal and pulse are stored with the session and its samples`() = runTest {
+        val ana = repository.createProfile("Ana", "🐬", "CORAL", maxKmh = null)
+        val summary = summary(600).copy(
+            kcal = 42,
+            averageBpm = 118,
+            maxBpm = 141,
+            samples = listOf(Sample(second = 5, kmh = 5f, incline = 0f, bpm = 117), Sample(second = 10, kmh = 5f, incline = 0f)),
+        )
+        val saved = repository.saveSession(ana, summary)!!
+
+        val session = repository.history(ana).first().single()
+        assertEquals(42, session.kcal)
+        assertEquals(118, session.averageBpm)
+        assertEquals(141, session.maxBpm)
+        assertEquals(listOf(117, null), repository.samples(saved.sessionId).map { it.bpm })
+    }
+
+    @Test
     fun `a profile is found by its id`() = runTest {
         val ana = repository.createProfile("Ana", "🐬", "CORAL", maxKmh = 9f)
 

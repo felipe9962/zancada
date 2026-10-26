@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.Clock
 import java.time.Instant
+import kotlin.math.roundToInt
 
 /** The program id stored for a workout without a program. */
 const val QUICK_START = "quick"
@@ -34,6 +35,8 @@ data class WorkoutState(
     val notice: Notice? = null,
     val pause: PauseReason? = null,
     val summary: Summary? = null,
+    /** Active kcal so far; null without a weight. */
+    val kcal: Float? = null,
 )
 
 /**
@@ -47,6 +50,10 @@ class WorkoutPlayer(
     private val caps: Caps,
     private val clock: Clock,
     private val scope: CoroutineScope,
+    /** Null for no kcal. */
+    private val weightKg: Int? = null,
+    /** The latest pulse, read at each second of belt. */
+    private val bpm: StateFlow<Int?> = MutableStateFlow(null),
 ) {
     private val segmentEnds: List<Int> =
         program?.segments?.runningFold(0) { end, segment -> end + segment.durationS }?.drop(1).orEmpty()
@@ -54,7 +61,7 @@ class WorkoutPlayer(
     private val _state = MutableStateFlow(initialState())
     val state: StateFlow<WorkoutState> = _state.asStateFlow()
 
-    private val metrics = Metrics()
+    private val metrics = Metrics(weightKg)
     private var startedAt: Instant? = null
     private var closing = false
     private var pauseRequested = false
@@ -133,7 +140,7 @@ class WorkoutPlayer(
             _state.update { it.copy(treadmill = belt) }
             return
         }
-        metrics.add(belt)
+        metrics.add(belt, bpm.value)
         when (belt.phase) {
             Phase.RUNNING -> if (!pauseRequested) pauseReason = null
             // A paused board keeps reporting, and none of that is a new pause.
@@ -170,7 +177,7 @@ class WorkoutPlayer(
             else -> pauseReason
         }
         if (program == null) {
-            _state.update { it.copy(treadmill = belt, pause = pause) }
+            _state.update { it.copy(treadmill = belt, pause = pause, kcal = metrics.kcal) }
             return
         }
         val index = segmentAt(belt.seconds)
@@ -186,6 +193,7 @@ class WorkoutPlayer(
                 totalRemainingS = (program.durationS - belt.seconds).coerceAtLeast(0),
                 notice = notice,
                 pause = pause,
+                kcal = metrics.kcal,
             )
         }
     }
@@ -202,13 +210,13 @@ class WorkoutPlayer(
         closing = true
         pauseRequested = true
         command {
-            metrics.add(treadmill.state.value)
+            metrics.add(treadmill.state.value, bpm.value)
             treadmill.pause()
-            metrics.add(treadmill.state.value)
+            metrics.add(treadmill.state.value, bpm.value)
             val summary = summarize(error)
             treadmill.finish()
             _state.update {
-                it.copy(treadmill = treadmill.state.value, notice = null, pause = null, summary = summary)
+                it.copy(treadmill = treadmill.state.value, notice = null, pause = null, summary = summary, kcal = metrics.kcal)
             }
         }
     }
@@ -225,6 +233,9 @@ class WorkoutPlayer(
         maxKmh = metrics.maxKmh,
         samples = metrics.samples.toList(),
         error = error,
+        kcal = metrics.kcal?.roundToInt(),
+        averageBpm = metrics.averageBpm,
+        maxBpm = metrics.maxBpm,
     )
 
     private fun isRunning() = startedAt != null && !closing && treadmill.state.value.phase == Phase.RUNNING
@@ -240,12 +251,14 @@ class WorkoutPlayer(
 
     private fun initialState(): WorkoutState {
         val belt = treadmill.state.value
-        if (program == null) return WorkoutState(belt)
+        val kcal = weightKg?.let { 0f }
+        if (program == null) return WorkoutState(belt, kcal = kcal)
         return WorkoutState(
             treadmill = belt,
             segment = 0,
             segmentRemainingS = segmentEnds.firstOrNull() ?: 0,
             totalRemainingS = program.durationS,
+            kcal = kcal,
         )
     }
 
@@ -265,8 +278,11 @@ class WorkoutPlayer(
     }
 }
 
-/** Running totals, updated once per new belt second. */
-private class Metrics {
+/**
+ * Running totals, updated once per new belt second. A pulse [add]ed with that second counts for
+ * every second the belt has run since the last one; seconds without a reading do not count.
+ */
+private class Metrics(private val weightKg: Int?) {
     var seconds = 0
         private set
     var meters = 0f
@@ -275,21 +291,37 @@ private class Metrics {
         private set
     var ascentM = 0f
         private set
+    var maxBpm: Int? = null
+        private set
     val samples = mutableListOf<Sample>()
     private var kmhSeconds = 0f
+    private var kcalSum = 0f
+    private var bpmSeconds = 0L
+    private var secondsWithBpm = 0
 
     val averageKmh: Float get() = if (seconds == 0) 0f else kmhSeconds / seconds
 
-    fun add(belt: TreadmillState) {
+    /** Null without a weight. */
+    val kcal: Float? get() = kcalSum.takeIf { weightKg != null }
+
+    val averageBpm: Int? get() = if (secondsWithBpm == 0) null else (bpmSeconds.toFloat() / secondsWithBpm).roundToInt()
+
+    fun add(belt: TreadmillState, bpm: Int?) {
         if (belt.phase == Phase.RUNNING) maxKmh = maxOf(maxKmh, belt.kmh)
         if (belt.seconds <= seconds) return
         val elapsed = belt.seconds - seconds
         val distance = (belt.meters - meters).coerceAtLeast(0f)
         kmhSeconds += belt.kmh * elapsed
         ascentM += distance * belt.incline.coerceAtLeast(0f) / 100f
+        activeKcalPerMinute(belt.kmh, belt.incline, weightKg)?.let { kcalSum += it * elapsed / 60 }
+        if (bpm != null) {
+            bpmSeconds += bpm.toLong() * elapsed
+            secondsWithBpm += elapsed
+            maxBpm = maxOf(maxBpm ?: bpm, bpm)
+        }
         if (belt.seconds / WorkoutPlayer.SAMPLE_SECONDS > seconds / WorkoutPlayer.SAMPLE_SECONDS) {
             val second = belt.seconds - belt.seconds % WorkoutPlayer.SAMPLE_SECONDS
-            samples += Sample(second, belt.kmh, belt.incline)
+            samples += Sample(second, belt.kmh, belt.incline, bpm)
         }
         seconds = belt.seconds
         meters = belt.meters
