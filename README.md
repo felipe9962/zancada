@@ -1,13 +1,14 @@
 # Zancada
 
-**A free, offline home screen and workout app for NordicTrack treadmill consoles.**
+**A free home screen and workout app for NordicTrack treadmill consoles, with no account and no cloud.**
 
 Zancada replaces the console's stock software with something a family actually wants to use:
 pick your profile, press play, and the app drives the belt's speed and incline through a
 program, keeps your history and levels you up as you go. Between workouts the console is
 just an Android tablet again, with YouTube, Netflix or whatever you install, one tap away.
 
-No account, no subscription, no cloud. The app does not even have the internet permission.
+No account, no subscription, no cloud. The only thing Zancada fetches from the internet is a
+program's walking video from YouTube.
 
 ![Who's training? The profile picker](.github/screenshots/picker.png)
 
@@ -28,8 +29,17 @@ No account, no subscription, no cloud. The app does not even have the internet p
   for every week with at least two trained days. No guilt trips, no pressure.
 - **Programs that move the belt.** Quick start, plus four routes: *Beach walk*, *Mountain
   walk*, *Lighthouse climb* and *Seafront run*. Speed and incline change on their own, and
-  the on-screen `−`/`+` or the console's own buttons always override them.
-- **History.** Every session per profile, with time, distance and the program it followed.
+  the on-screen buttons or the console's own always override them.
+- **Usual values one tap away.** Next to `−`/`+`, buttons for 2, 3, 4, 5, 6 and 8 km/h and
+  for 0, 1, 3, 5, 7 and 10 % take the belt straight there, and the chosen value carries on
+  through the rest of the program.
+- **A walk to watch.** Each route plays a first-person walk filmed on YouTube, muted and
+  without controls, faster or slower with the belt and stopped while it is paused. Without
+  a connection, the route's hill shows instead.
+- **Pulse and calories.** Pair a Bluetooth heart rate strap from the workout screen. With a
+  weight in the profile, active kcal are estimated with the ACSM equations.
+- **History.** Every session per profile, with time, distance, kcal, pulse and the program it
+  followed.
 - **It is the home screen.** A "Just watching?" row with YouTube, Netflix, Prime Video,
   TikTok, YouTube Music and Spotify when they are installed, plus every other app and
   Android's settings. Nothing is locked down: no kiosk mode, no device owner.
@@ -57,8 +67,11 @@ belt, which is how the screenshots above were taken.
 
 ## Privacy
 
-- No `INTERNET` permission, so Zancada cannot send anything anywhere.
-- No accounts, no analytics, no ads.
+- The `INTERNET` permission is used only to play a program's walking video in YouTube's
+  embedded player. Nothing about the household leaves the console: no profiles, no history,
+  no workouts, no pulse. YouTube sees what it sees for any embedded video, and it may show
+  an ad before the walk.
+- No accounts, no analytics, and no ads of Zancada's own.
 - Profiles and history live in a local database on the console, excluded from backups.
 
 The apps you open from Zancada (YouTube, Netflix…) are separate apps with their own
@@ -156,9 +169,7 @@ value changes. `BoardSession` keeps one request in flight and enforces the safet
 
 Ideas for what comes next, in no particular order:
 
-- Heart rate and calories from the hand grips, on screen and in the history
 - A floating strip with speed, incline and STOP over streaming apps
-- Scenic walking videos for the routes
 - Sending a workout to Apple Health or Health Connect with a QR code
 
 ## License
