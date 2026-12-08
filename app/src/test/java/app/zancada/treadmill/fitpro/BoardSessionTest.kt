@@ -324,6 +324,20 @@ class BoardSessionTest {
     }
 
     @Test
+    fun `quick taps on + at the top of the incline send the top once and raise no fault`() = runTest {
+        // Seen on the console on 2026-12-08 with b653861: taps queued past 12 % sent 12 again,
+        // the board answered with bare ACKs, one was filtered as a repeat and the belt stopped.
+        val (board, session) = running()
+        assertTrue(session.setGrade(11f))
+
+        val taps = List(3) { backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { session.setGrade(12f) } }
+        joinAll(*taps.toTypedArray())
+
+        assertEquals(listOf(Feature.TARGET_GRADE to 11f, Feature.TARGET_GRADE to 12f), board.writes)
+        assertNull(session.state.value.fault)
+    }
+
+    @Test
     fun `open closes a session left in results although both writes get the same answer`() = runTest {
         val (board, session) = connect(Feature.WORKOUT_STATE to 6f)
 
