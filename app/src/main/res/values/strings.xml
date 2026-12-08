@@ -90,6 +90,8 @@
     <string name="stop" translatable="false">STOP</string>
     <string name="unit_kmh" translatable="false">km/h</string>
     <string name="unit_percent" translatable="false">%</string>
+    <string name="preset_kmh" translatable="false">%1$s km/h</string>
+    <string name="preset_incline" translatable="false">%1$s %%</string>
     <string name="distance" translatable="false">%1$s km</string>
     <string name="distance_estimated" translatable="false">≈ %1$s km</string>
     <string name="pause_totals" translatable="false">%1$s · %2$s</string>

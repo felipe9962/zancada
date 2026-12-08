@@ -37,6 +37,10 @@ data class WorkoutState(
     val summary: Summary? = null,
     /** Active kcal so far; null without a weight. */
     val kcal: Float? = null,
+    /** The speed last sent to the belt, shown as chosen before the belt gets there; null before the start. */
+    val kmhTarget: Float? = null,
+    /** The incline last sent to the belt; null before the start. */
+    val inclineTarget: Float? = null,
 )
 
 /**
@@ -47,7 +51,8 @@ class WorkoutPlayer(
     private val treadmill: Treadmill,
     /** Null for a quick start. */
     val program: Program?,
-    private val caps: Caps,
+    /** The range the screen offers, already narrowed to the profile. */
+    val caps: Caps,
     private val clock: Clock,
     private val scope: CoroutineScope,
     /** Null for no kcal. */
@@ -86,6 +91,7 @@ class WorkoutPlayer(
         val first = program?.segments?.firstOrNull()
         commandedKmh = caps.clampKmh(first?.kmh ?: QUICK_START_KMH)
         commandedIncline = caps.clampIncline(first?.incline ?: QUICK_START_INCLINE)
+        publishTargets()
         command { treadmill.start(commandedKmh, commandedIncline) }
     }
 
@@ -105,20 +111,28 @@ class WorkoutPlayer(
     }
 
     /** Moves the speed "at my pace"; the change carries into every later segment. */
-    fun adjustKmh(delta: Float) {
+    fun adjustKmh(delta: Float) = setKmh(commandedKmh + delta)
+
+    /** Moves the incline "at my pace"; the change carries into every later segment. */
+    fun adjustIncline(delta: Float) = setIncline(commandedIncline + delta)
+
+    /** Goes straight to [target] km/h; like a step, the change carries into every later segment. */
+    fun setKmh(target: Float) {
         if (!isRunning()) return
-        val kmh = caps.clampKmh(commandedKmh + delta)
+        val kmh = caps.clampKmh(target)
         kmhOffset += kmh - commandedKmh
         commandedKmh = kmh
+        publishTargets()
         command { treadmill.setKmh(kmh) }
     }
 
-    /** Moves the incline "at my pace"; the change carries into every later segment. */
-    fun adjustIncline(delta: Float) {
+    /** Goes straight to [target] %; like a step, the change carries into every later segment. */
+    fun setIncline(target: Float) {
         if (!isRunning()) return
-        val incline = caps.clampIncline(commandedIncline + delta)
+        val incline = caps.clampIncline(target)
         inclineOffset += incline - commandedIncline
         commandedIncline = incline
+        publishTargets()
         command { treadmill.setIncline(incline) }
     }
 
@@ -162,6 +176,7 @@ class WorkoutPlayer(
             segmentIndex = index
             commandedKmh = targetKmh(program.segments[index])
             commandedIncline = targetIncline(program.segments[index])
+            publishTargets()
             command {
                 treadmill.setKmh(commandedKmh)
                 treadmill.setIncline(commandedIncline)
@@ -196,6 +211,10 @@ class WorkoutPlayer(
                 kcal = metrics.kcal,
             )
         }
+    }
+
+    private fun publishTargets() {
+        _state.update { it.copy(kmhTarget = commandedKmh, inclineTarget = commandedIncline) }
     }
 
     private fun requestPause(reason: PauseReason) {

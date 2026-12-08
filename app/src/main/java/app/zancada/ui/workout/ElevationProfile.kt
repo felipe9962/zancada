@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -26,9 +27,9 @@ private const val RAMP_SHARE = 0.015f
 /** The ground under the lowest incline, as a share of the height, so a flat stretch still shows. */
 private const val GROUND_SHARE = 0.12f
 
-/** The route as a hill seen from the side: walked in solid sea, still ahead in pale sea. */
+/** The route as a hill seen from the side: walked in solid [color], still ahead in a pale one. */
 @Composable
-fun ElevationProfile(program: Program, elapsedS: Int, modifier: Modifier = Modifier) {
+fun ElevationProfile(program: Program, elapsedS: Int, modifier: Modifier = Modifier, color: Color = Palette.Sea) {
     val outline = remember(program) { elevationOutline(program) }
     val progress = if (program.durationS > 0) (elapsedS.toFloat() / program.durationS).coerceIn(0f, 1f) else 0f
     Canvas(modifier.testTag("elevation-profile"), contentDescription = stringResource(R.string.route_description)) {
@@ -44,8 +45,8 @@ fun ElevationProfile(program: Program, elapsedS: Int, modifier: Modifier = Modif
             lineTo(size.width, size.height)
             close()
         }
-        drawPath(hill, Palette.Sea.copy(alpha = 0.25f))
-        clipRect(right = progress * size.width) { drawPath(hill, Palette.Sea) }
+        drawPath(hill, color.copy(alpha = 0.25f))
+        clipRect(right = progress * size.width) { drawPath(hill, color) }
 
         val here = point(progress, heightAt(outline, progress))
         drawCircle(Palette.Foam, radius = walker + ring, center = here)

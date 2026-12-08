@@ -42,6 +42,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
+import kotlin.math.abs
+import app.zancada.programs.Caps
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -67,44 +73,55 @@ import app.zancada.ui.compact
 import app.zancada.ui.components.IntensityFlag
 import app.zancada.ui.distance
 import app.zancada.ui.programName
-import app.zancada.ui.programTagline
 import app.zancada.ui.theme.Palette
 import app.zancada.workout.PauseReason
-import app.zancada.workout.QUICK_START
 import app.zancada.workout.WorkoutPlayer
 import app.zancada.workout.WorkoutState
 import java.util.Locale
 import kotlin.math.roundToInt
 
 private val SideMargin = 56.dp
-private val SandHeight = 232.dp
+private val DeckHeight = 232.dp
+private val ControlHeight = 88.dp
+private val ValueWidth = 224.dp
 private val BannerHeight = 72.dp
+private val ReadoutsWidth = 360.dp
 private val FoamMuted = Palette.Foam.copy(alpha = 0.8f)
 private val FoamTint = Palette.Foam.copy(alpha = 0.14f)
 private val SeaMuted = Palette.Sea.copy(alpha = 0.72f)
+private val SeaLine = Palette.Sea.copy(alpha = 0.2f)
+
+/** One tap to a usual pace, the same for everyone; the steps beside them reach everything else. */
+private val SpeedPresets = listOf(2f, 3f, 4f, 5f, 6f, 8f)
+private val InclinePresets = listOf(0f, 1f, 3f, 5f, 7f, 10f)
 
 /**
- * The workout, readable at arm's length from the belt: time in the middle, speed and incline on
- * either side with their buttons, the route on the sand. STOP never moves, and the pause keeps
- * its buttons far from it, so a second press on STOP cannot resume. [monitorPicker], when given,
- * takes the readouts' place while the belt runs, below the notice of a coming change; a pause
- * takes over from it.
+ * The workout, in two zones: the sea above is for looking (time, distance, pulse, the program's
+ * video or route) and the sand below is for touching (speed and incline, each with its steps and
+ * a row of usual values, and STOP). STOP never moves, and the pause keeps its buttons up in the
+ * sea, far from it, so a second press on STOP cannot resume. [monitorPicker], when given, takes the
+ * readouts' place while the belt runs, below the notice of a coming change; a pause takes over
+ * from it. [video], for a program, plays beside the readouts with nothing drawn over it.
  */
 @Composable
 fun WorkoutScreen(
     state: WorkoutState,
     program: Program?,
     kind: TreadmillKind,
+    caps: Caps,
     stopHint: Boolean,
     onStop: () -> Unit,
     onResume: () -> Unit,
     onFinish: () -> Unit,
     onKmh: (Float) -> Unit,
     onIncline: (Float) -> Unit,
+    onSetKmh: (Float) -> Unit,
+    onSetIncline: (Float) -> Unit,
     bpm: Int?,
     monitor: MonitorStatus,
     onPulse: () -> Unit,
     monitorPicker: (@Composable () -> Unit)?,
+    video: (@Composable () -> Unit)? = null,
 ) {
     val paused = state.pause != null || state.treadmill.phase == Phase.PAUSED
     Box(Modifier.fillMaxSize()) {
@@ -117,15 +134,14 @@ fun WorkoutScreen(
                     .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                     .padding(horizontal = SideMargin, vertical = 24.dp),
             ) {
-                if (paused) {
-                    PausedPanel(state.pause ?: PauseReason.USER, state.treadmill, state.kcal, kind, onResume, onFinish)
-                } else if (monitorPicker != null) {
-                    Column(Modifier.fillMaxSize()) {
+                when {
+                    paused -> PausedPanel(state.pause ?: PauseReason.USER, state.treadmill, state.kcal, kind, onResume, onFinish)
+                    monitorPicker != null -> Column(Modifier.fillMaxSize()) {
                         Banners(state, kind)
                         Box(Modifier.weight(1f).fillMaxWidth()) { monitorPicker() }
                     }
-                } else {
-                    RunningPanel(state, kind, bpm, monitor, onKmh, onIncline, onPulse)
+                    program != null -> ProgramStage(state, program, kind, bpm, monitor, onPulse, video)
+                    else -> QuickStage(state, kind, bpm, monitor, onPulse)
                 }
             }
             Row(
@@ -133,13 +149,44 @@ fun WorkoutScreen(
                     .fillMaxWidth()
                     .background(Palette.Sand)
                     .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
-                    .height(SandHeight)
-                    .padding(horizontal = SideMargin, vertical = 24.dp),
+                    .height(DeckHeight)
+                    .padding(horizontal = SideMargin, vertical = 20.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Route(state, program, Modifier.weight(1f))
+                val locale = LocalConfiguration.current.locales[0]
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Control(
+                        value = decimal(state.treadmill.kmh, locale),
+                        unit = stringResource(R.string.unit_kmh),
+                        // A pause leaves the readings and nothing to tap by mistake.
+                        controls = !paused,
+                        presets = SpeedPresets,
+                        chosen = state.kmhTarget,
+                        reachable = caps.minKmh..caps.maxKmh,
+                        describe = { stringResource(R.string.preset_kmh, compact(it, locale)) },
+                        lowerDescription = stringResource(R.string.speed_down),
+                        raiseDescription = stringResource(R.string.speed_up),
+                        onLower = { onKmh(-WorkoutPlayer.KMH_STEP) },
+                        onRaise = { onKmh(WorkoutPlayer.KMH_STEP) },
+                        onPreset = onSetKmh,
+                    )
+                    Control(
+                        value = decimal(state.treadmill.incline, locale),
+                        unit = stringResource(R.string.unit_percent),
+                        controls = !paused,
+                        presets = InclinePresets,
+                        chosen = state.inclineTarget,
+                        reachable = caps.minIncline..caps.maxIncline,
+                        describe = { stringResource(R.string.preset_incline, compact(it, locale)) },
+                        lowerDescription = stringResource(R.string.incline_down),
+                        raiseDescription = stringResource(R.string.incline_up),
+                        onLower = { onIncline(-WorkoutPlayer.INCLINE_STEP) },
+                        onRaise = { onIncline(WorkoutPlayer.INCLINE_STEP) },
+                        onPreset = onSetIncline,
+                    )
+                }
                 if (!paused) {
-                    Spacer(Modifier.width(48.dp))
+                    Spacer(Modifier.width(40.dp))
                     StopButton(onStop)
                 }
             }
@@ -151,7 +198,7 @@ fun WorkoutScreen(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Bottom + WindowInsetsSides.End))
-                .padding(end = SideMargin, bottom = SandHeight + 12.dp),
+                .padding(end = SideMargin, bottom = DeckHeight + 12.dp),
         ) {
             Text(
                 stringResource(R.string.stop_hint),
@@ -166,52 +213,216 @@ fun WorkoutScreen(
     }
 }
 
+/** A quick start has nothing to show but the run itself: the time, big, in the middle. */
 @Composable
-private fun RunningPanel(
-    state: WorkoutState,
-    kind: TreadmillKind,
-    bpm: Int?,
-    monitor: MonitorStatus,
-    onKmh: (Float) -> Unit,
-    onIncline: (Float) -> Unit,
-    onPulse: () -> Unit,
-) {
-    val belt = state.treadmill
+private fun QuickStage(state: WorkoutState, kind: TreadmillKind, bpm: Int?, monitor: MonitorStatus, onPulse: () -> Unit) {
     val locale = LocalConfiguration.current.locales[0]
     Column(Modifier.fillMaxSize()) {
         Banners(state, kind)
-        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Row(Modifier.fillMaxWidth()) {
-                Setting(
-                    value = decimal(belt.kmh, locale),
-                    unit = stringResource(R.string.unit_kmh),
-                    lowerDescription = stringResource(R.string.speed_down),
-                    raiseDescription = stringResource(R.string.speed_up),
-                    onLower = { onKmh(-WorkoutPlayer.KMH_STEP) },
-                    onRaise = { onKmh(WorkoutPlayer.KMH_STEP) },
-                    modifier = Modifier.weight(1f).alignByBaseline(),
+        Column(
+            Modifier.weight(1f).fillMaxWidth(),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Reading(clockTime(state.treadmill.seconds), unit = null, maxSize = 152.sp)
+            Text(
+                withKcal(distance(state.treadmill.meters, estimated = kind != TreadmillKind.REAL, locale), state.kcal),
+                style = MaterialTheme.typography.headlineLarge.copy(fontFeatureSettings = "tnum"),
+                color = FoamMuted,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            PulsePill(bpm, monitor, onPulse, Modifier.padding(top = 20.dp))
+        }
+    }
+}
+
+/**
+ * A program: its video, or its route when there is none, fills a 16:9 window on the left; the
+ * readouts and the notice of a coming change stand to its right, never on top of it.
+ */
+@Composable
+private fun ProgramStage(
+    state: WorkoutState,
+    program: Program,
+    kind: TreadmillKind,
+    bpm: Int?,
+    monitor: MonitorStatus,
+    onPulse: () -> Unit,
+    video: (@Composable () -> Unit)?,
+) {
+    val belt = state.treadmill
+    val locale = LocalConfiguration.current.locales[0]
+    Row(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopStart) {
+            Box(
+                Modifier
+                    .aspectRatio(16f / 9f)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(FoamTint),
+            ) {
+                if (video != null) video() else RouteCard(state, program)
+            }
+        }
+        Spacer(Modifier.width(32.dp))
+        Column(Modifier.width(ReadoutsWidth).fillMaxHeight()) {
+            if (kind == TreadmillKind.SIMULATED) SimulationChip(Modifier.padding(bottom = 12.dp))
+            // Held open even when empty, so the time does not jump when a change is announced.
+            Box(Modifier.heightIn(min = 64.dp), contentAlignment = Alignment.CenterStart) {
+                NoticeOrGuide(state, kind, MaterialTheme.typography.headlineMedium, maxLines = 2)
+            }
+            Reading(clockTime(belt.seconds), unit = null, maxSize = 104.sp, Modifier.padding(top = 12.dp))
+            Text(
+                withKcal(distance(belt.meters, estimated = kind != TreadmillKind.REAL, locale), state.kcal),
+                style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"),
+                color = FoamMuted,
+            )
+            PulsePill(bpm, monitor, onPulse, Modifier.padding(top = 16.dp))
+            Spacer(Modifier.weight(1f))
+            state.segment?.let { segment ->
+                Text(
+                    stringResource(
+                        R.string.workout_stage,
+                        stringResource(R.string.workout_segment, segment + 1, program.segments.size),
+                        stringResource(R.string.workout_total_left, clockTime(state.totalRemainingS ?: 0)),
+                    ),
+                    style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum"),
+                    color = FoamMuted,
                 )
-                Column(Modifier.weight(1.4f).alignByBaseline(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Reading(clockTime(belt.seconds), unit = null, maxSize = 152.sp)
-                    Text(
-                        withKcal(distance(belt.meters, estimated = kind != TreadmillKind.REAL, locale), state.kcal),
-                        style = MaterialTheme.typography.headlineLarge.copy(fontFeatureSettings = "tnum"),
-                        color = FoamMuted,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
-                    PulsePill(bpm, monitor, onPulse, Modifier.padding(top = 20.dp))
-                }
-                Setting(
-                    value = decimal(belt.incline, locale),
-                    unit = stringResource(R.string.unit_percent),
-                    lowerDescription = stringResource(R.string.incline_down),
-                    raiseDescription = stringResource(R.string.incline_up),
-                    onLower = { onIncline(-WorkoutPlayer.INCLINE_STEP) },
-                    onRaise = { onIncline(WorkoutPlayer.INCLINE_STEP) },
-                    modifier = Modifier.weight(1f).alignByBaseline(),
+            }
+            // Beside a video, the route shrinks to a strip under the readouts.
+            if (video != null) {
+                ElevationProfile(
+                    program,
+                    elapsedS = belt.seconds,
+                    color = Palette.Foam,
+                    modifier = Modifier.fillMaxWidth().height(64.dp).padding(top = 8.dp),
                 )
             }
         }
+    }
+}
+
+/** The program's route when it has no video: its name, the hill and what comes next. */
+@Composable
+private fun RouteCard(state: WorkoutState, program: Program) {
+    val locale = LocalConfiguration.current.locales[0]
+    Column(Modifier.fillMaxSize().padding(28.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IntensityFlag(program.intensity, size = 32.dp, pole = Palette.Foam)
+            Text(
+                stringResource(programName(program.id)),
+                style = MaterialTheme.typography.headlineMedium,
+                color = Palette.Foam,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 16.dp),
+            )
+        }
+        ElevationProfile(
+            program,
+            elapsedS = state.treadmill.seconds,
+            color = Palette.Foam,
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .padding(vertical = 20.dp),
+        )
+        state.segment?.let { segment ->
+            val next = program.segments.getOrNull(segment + 1)
+            Text(
+                if (next == null) {
+                    stringResource(R.string.workout_last_segment)
+                } else {
+                    stringResource(
+                        R.string.workout_next,
+                        compact(next.kmh, locale),
+                        compact(next.incline, locale),
+                        clockTime(state.segmentRemainingS ?: 0),
+                    )
+                },
+                style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum"),
+                color = FoamMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/**
+ * One setting on the sand: its reading, then − , the usual values and +. The value last chosen is
+ * marked with sun and a border, so it does not rely on colour alone; a value the profile may not
+ * reach is shown but cannot be tapped.
+ */
+@Composable
+private fun Control(
+    value: String,
+    unit: String,
+    controls: Boolean,
+    presets: List<Float>,
+    chosen: Float?,
+    reachable: ClosedFloatingPointRange<Float>,
+    describe: @Composable (Float) -> String,
+    lowerDescription: String,
+    raiseDescription: String,
+    onLower: () -> Unit,
+    onRaise: () -> Unit,
+    onPreset: (Float) -> Unit,
+) {
+    Row(Modifier.fillMaxWidth().height(ControlHeight), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.width(ValueWidth)) {
+            Text(
+                value,
+                style = MaterialTheme.typography.displayLarge.copy(fontSize = 64.sp, lineHeight = 64.sp, fontFeatureSettings = "tnum"),
+                color = Palette.Sea,
+                maxLines = 1,
+                modifier = Modifier.alignByBaseline(),
+            )
+            Text(
+                unit,
+                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 22.sp),
+                color = SeaMuted,
+                modifier = Modifier.padding(start = 8.dp).alignByBaseline(),
+            )
+        }
+        if (controls) {
+            Row(Modifier.weight(1f).fillMaxHeight(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                StepButton(R.drawable.ic_remove, lowerDescription, onLower)
+                presets.forEach { preset ->
+                    Preset(
+                        label = compact(preset, LocalConfiguration.current.locales[0]),
+                        description = describe(preset),
+                        selected = chosen != null && abs(chosen - preset) < 0.05f,
+                        enabled = preset in reachable,
+                        onClick = { onPreset(preset) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                StepButton(R.drawable.ic_add, raiseDescription, onRaise)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Preset(label: String, description: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit, modifier: Modifier) {
+    val shape = RoundedCornerShape(24.dp)
+    Box(
+        modifier
+            .fillMaxHeight()
+            .clip(shape)
+            .background(if (selected) Palette.Sun else Palette.Foam.copy(alpha = if (enabled) 1f else 0.5f))
+            .border(if (selected) 4.dp else 1.5.dp, if (selected) Palette.Sea else SeaLine, shape)
+            .selectable(selected = selected, enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.headlineLarge.copy(fontFeatureSettings = "tnum"),
+            color = if (enabled) Palette.Sea else Palette.Sea.copy(alpha = 0.35f),
+            maxLines = 1,
+        )
     }
 }
 
@@ -221,33 +432,40 @@ private fun RunningPanel(
  */
 @Composable
 private fun Banners(state: WorkoutState, kind: TreadmillKind) {
+    Row(Modifier.fillMaxWidth().height(BannerHeight), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { NoticeOrGuide(state, kind, MaterialTheme.typography.headlineLarge, maxLines = 1) }
+        if (kind == TreadmillKind.SIMULATED) SimulationChip(Modifier.padding(start = 24.dp))
+    }
+}
+
+@Composable
+private fun NoticeOrGuide(state: WorkoutState, kind: TreadmillKind, style: TextStyle, maxLines: Int) {
     val belt = state.treadmill
     val locale = LocalConfiguration.current.locales[0]
-    Row(Modifier.fillMaxWidth().height(BannerHeight), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f)) {
-            val notice = state.notice
-            // The coming change matters more than the current one, which is already on the readouts.
-            if (notice != null) {
-                Banner(
-                    stringResource(R.string.notice_in, notice.inSeconds, compact(notice.kmh, locale), compact(notice.incline, locale)),
-                    Palette.Sun,
-                )
-            } else if (kind == TreadmillKind.GUIDE) {
-                Banner(stringResource(R.string.guide_set, compact(belt.kmh, locale), compact(belt.incline, locale)), Palette.Foam)
-            }
-        }
-        if (kind == TreadmillKind.SIMULATED) {
-            Text(
-                stringResource(R.string.simulation_chip),
-                style = MaterialTheme.typography.bodyLarge,
-                color = FoamMuted,
-                modifier = Modifier
-                    .padding(start = 24.dp)
-                    .border(1.5.dp, FoamMuted, CircleShape)
-                    .padding(horizontal = 20.dp, vertical = 10.dp),
-            )
-        }
+    val notice = state.notice
+    // The coming change matters more than the current one, which is already on the readouts.
+    if (notice != null) {
+        Banner(
+            stringResource(R.string.notice_in, notice.inSeconds, compact(notice.kmh, locale), compact(notice.incline, locale)),
+            Palette.Sun,
+            style,
+            maxLines,
+        )
+    } else if (kind == TreadmillKind.GUIDE) {
+        Banner(stringResource(R.string.guide_set, compact(belt.kmh, locale), compact(belt.incline, locale)), Palette.Foam, style, maxLines)
     }
+}
+
+@Composable
+private fun SimulationChip(modifier: Modifier = Modifier) {
+    Text(
+        stringResource(R.string.simulation_chip),
+        style = MaterialTheme.typography.bodyLarge,
+        color = FoamMuted,
+        modifier = modifier
+            .border(1.5.dp, FoamMuted, CircleShape)
+            .padding(horizontal = 20.dp, vertical = 10.dp),
+    )
 }
 
 /** The pulse, or what stands in its way. A tap always opens the list of monitors, to pick or to change one. */
@@ -286,43 +504,24 @@ private fun PulsePill(bpm: Int?, monitor: MonitorStatus, onClick: () -> Unit, mo
 }
 
 @Composable
-private fun Banner(text: String, color: Color) {
+private fun Banner(text: String, color: Color, style: TextStyle, maxLines: Int) {
     Text(
         text,
-        style = MaterialTheme.typography.headlineLarge.copy(fontFeatureSettings = "tnum"),
+        style = style.copy(fontFeatureSettings = "tnum"),
         color = Palette.Sea,
-        maxLines = 1,
+        maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier
-            .clip(CircleShape)
+            .clip(RoundedCornerShape(28.dp))
             .background(color)
-            .padding(horizontal = 28.dp, vertical = 10.dp),
+            .padding(horizontal = 24.dp, vertical = 10.dp),
     )
-}
-
-@Composable
-private fun Setting(
-    value: String,
-    unit: String,
-    lowerDescription: String,
-    raiseDescription: String,
-    onLower: () -> Unit,
-    onRaise: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Reading(value, unit, maxSize = 112.sp)
-        Row(Modifier.padding(top = 24.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            StepButton(R.drawable.ic_remove, lowerDescription, onLower)
-            StepButton(R.drawable.ic_add, raiseDescription, onRaise)
-        }
-    }
 }
 
 /** A big number that shrinks to fit its column rather than wrap, with its unit on the baseline. */
 @Composable
-private fun Reading(value: String, unit: String?, maxSize: TextUnit) {
-    Row(Modifier.padding(horizontal = 8.dp)) {
+private fun Reading(value: String, unit: String?, maxSize: TextUnit, modifier: Modifier = Modifier) {
+    Row(modifier) {
         BasicText(
             value,
             style = MaterialTheme.typography.displayLarge.copy(color = Palette.Foam, fontFeatureSettings = "tnum", lineHeight = 1.1.em),
@@ -345,9 +544,9 @@ private fun Reading(value: String, unit: String?, maxSize: TextUnit) {
 private fun StepButton(@DrawableRes icon: Int, description: String, onClick: () -> Unit) {
     FilledIconButton(
         onClick = onClick,
-        modifier = Modifier.size(width = 120.dp, height = 96.dp),
-        shape = RoundedCornerShape(28.dp),
-        colors = IconButtonDefaults.filledIconButtonColors(containerColor = FoamTint, contentColor = Palette.Foam),
+        modifier = Modifier.size(width = 96.dp, height = ControlHeight),
+        shape = RoundedCornerShape(24.dp),
+        colors = IconButtonDefaults.filledIconButtonColors(containerColor = Palette.Sea, contentColor = Palette.Foam),
     ) {
         Icon(painterResource(icon), contentDescription = description, modifier = Modifier.size(44.dp))
     }
@@ -357,7 +556,7 @@ private fun StepButton(@DrawableRes icon: Int, description: String, onClick: () 
 private fun StopButton(onClick: () -> Unit) {
     Box(
         Modifier
-            .size(width = 280.dp, height = 136.dp)
+            .size(width = 264.dp, height = ControlHeight * 2 + 16.dp)
             .clip(RoundedCornerShape(32.dp))
             .background(Palette.Coral)
             .clickable(role = Role.Button, onClick = onClick),
@@ -365,7 +564,7 @@ private fun StopButton(onClick: () -> Unit) {
     ) {
         Text(
             stringResource(R.string.stop),
-            style = MaterialTheme.typography.displayMedium.copy(fontSize = 64.sp, lineHeight = 64.sp, letterSpacing = 0.04.em),
+            style = MaterialTheme.typography.displayMedium.copy(fontSize = 68.sp, lineHeight = 68.sp, letterSpacing = 0.04.em),
             color = Palette.Foam,
         )
     }
@@ -420,74 +619,6 @@ private fun PauseButton(@StringRes text: Int, @DrawableRes icon: Int?, container
             Icon(painterResource(icon), contentDescription = null, modifier = Modifier.padding(end = 12.dp).size(36.dp))
         }
         Text(stringResource(text), style = MaterialTheme.typography.headlineMedium)
-    }
-}
-
-/** The program's route on the sand, or the quick start's name when there is no route. */
-@Composable
-private fun Route(state: WorkoutState, program: Program?, modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxHeight(), verticalArrangement = Arrangement.Center) {
-        if (program == null) {
-            Text(stringResource(programName(QUICK_START)), style = MaterialTheme.typography.headlineLarge, color = Palette.Sea)
-            Text(
-                stringResource(programTagline(QUICK_START)),
-                style = MaterialTheme.typography.bodyLarge,
-                color = SeaMuted,
-                modifier = Modifier.padding(top = 4.dp),
-            )
-        } else {
-            val locale = LocalConfiguration.current.locales[0]
-            val segment = state.segment
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IntensityFlag(program.intensity, size = 32.dp, pole = Palette.Sea)
-                Text(
-                    stringResource(programName(program.id)),
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = Palette.Sea,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f).padding(start = 16.dp, end = 16.dp),
-                )
-                if (segment != null) {
-                    Text(
-                        stringResource(
-                            R.string.workout_stage,
-                            stringResource(R.string.workout_segment, segment + 1, program.segments.size),
-                            stringResource(R.string.workout_total_left, clockTime(state.totalRemainingS ?: 0)),
-                        ),
-                        style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum"),
-                        color = Palette.Sea,
-                    )
-                }
-            }
-            ElevationProfile(
-                program,
-                elapsedS = state.treadmill.seconds,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .padding(vertical = 12.dp),
-            )
-            if (segment != null) {
-                val next = program.segments.getOrNull(segment + 1)
-                Text(
-                    if (next == null) {
-                        stringResource(R.string.workout_last_segment)
-                    } else {
-                        stringResource(
-                            R.string.workout_next,
-                            compact(next.kmh, locale),
-                            compact(next.incline, locale),
-                            clockTime(state.segmentRemainingS ?: 0),
-                        )
-                    },
-                    style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum"),
-                    color = SeaMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
     }
 }
 

@@ -3,6 +3,10 @@ package app.zancada.ui
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -12,6 +16,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import app.zancada.heartrate.MonitorDevice
 import app.zancada.heartrate.MonitorStatus
+import app.zancada.programs.Caps
 import app.zancada.programs.Program
 import app.zancada.programs.parsePrograms
 import app.zancada.treadmill.Phase
@@ -44,7 +49,11 @@ class WorkoutScreenTest {
         segment = 1,
         segmentRemainingS = 240,
         totalRemainingS = 1200,
+        kmhTarget = 5f,
+        inclineTarget = 0.5f,
     )
+
+    private val wide = Caps(minKmh = 1.5f, maxKmh = 20f, minIncline = -3f, maxIncline = 12f)
 
     private val strap = MonitorDevice("Polar H10 7A21", "C4:7A:21:00:00:01")
 
@@ -53,6 +62,8 @@ class WorkoutScreenTest {
     private var resumed = false
     private val kmhDeltas = mutableListOf<Float>()
     private val inclineDeltas = mutableListOf<Float>()
+    private val chosenKmh = mutableListOf<Float>()
+    private val chosenIncline = mutableListOf<Float>()
 
     private fun paused(reason: PauseReason) =
         running.copy(treadmill = running.treadmill.copy(phase = Phase.PAUSED, kmh = 0f), pause = reason)
@@ -65,22 +76,28 @@ class WorkoutScreenTest {
         bpm: Int? = null,
         monitor: MonitorStatus = MonitorStatus.None,
         monitorPicker: (@Composable () -> Unit)? = null,
+        caps: Caps = wide,
+        video: (@Composable () -> Unit)? = null,
     ) = composeRule.setContent {
         ZancadaTheme {
             WorkoutScreen(
                 state = state,
                 program = program,
                 kind = kind,
+                caps = caps,
                 stopHint = stopHint,
                 onStop = { stopped = true },
                 onResume = { resumed = true },
                 onFinish = {},
                 onKmh = { kmhDeltas += it },
                 onIncline = { inclineDeltas += it },
+                onSetKmh = { chosenKmh += it },
+                onSetIncline = { chosenIncline += it },
                 bpm = bpm,
                 monitor = monitor,
                 onPulse = { pulseTapped = true },
                 monitorPicker = monitorPicker,
+                video = video,
             )
         }
     }
@@ -160,6 +177,63 @@ class WorkoutScreenTest {
 
         assertEquals(listOf(0.5f), kmhDeltas)
         assertEquals(listOf(-1f), inclineDeltas)
+    }
+
+    @Test
+    fun `a preset goes straight to its speed and incline`() {
+        paint(running)
+
+        composeRule.onNodeWithContentDescription("6 km/h").assertHeightIsAtLeast(80.dp).performClick()
+        composeRule.onNodeWithContentDescription("7 %").performClick()
+
+        assertEquals(listOf(6f), chosenKmh)
+        assertEquals(listOf(7f), chosenIncline)
+    }
+
+    @Test
+    fun `the chosen preset is marked, not the belt's passing speed`() {
+        paint(running.copy(treadmill = running.treadmill.copy(kmh = 3.2f, incline = 1f), kmhTarget = 4f, inclineTarget = 3f))
+
+        composeRule.onNodeWithContentDescription("4 km/h").assertIsSelected()
+        composeRule.onNodeWithContentDescription("3 km/h").assertIsNotSelected()
+        composeRule.onNodeWithContentDescription("3 %").assertIsSelected()
+        composeRule.onNodeWithContentDescription("1 %").assertIsNotSelected()
+    }
+
+    @Test
+    fun `between presets none is marked`() {
+        paint(running.copy(kmhTarget = 4.5f))
+
+        composeRule.onNodeWithContentDescription("4 km/h").assertIsNotSelected()
+        composeRule.onNodeWithContentDescription("5 km/h").assertIsNotSelected()
+    }
+
+    @Test
+    fun `presets past the profile's cap cannot be chosen`() {
+        paint(running, caps = wide.copy(maxKmh = 6f, maxIncline = 5f))
+
+        composeRule.onNodeWithContentDescription("6 km/h").assertIsEnabled()
+        composeRule.onNodeWithContentDescription("8 km/h").assertIsNotEnabled()
+        composeRule.onNodeWithContentDescription("7 %").assertIsNotEnabled()
+    }
+
+    @Test
+    fun `the pause leaves the readings and nothing to tap below`() {
+        paint(paused(PauseReason.USER))
+
+        composeRule.onNodeWithContentDescription("5 km/h").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Más rápido").assertDoesNotExist()
+        composeRule.onNodeWithText("0,0").assertExists()
+    }
+
+    @Test
+    fun `a program's video plays beside the time and the route`() {
+        paint(running, video = { Text("Vídeo de la playa") })
+
+        composeRule.onNodeWithText("Vídeo de la playa").assertExists()
+        composeRule.onNodeWithText("5:00").assertExists()
+        composeRule.onNodeWithTag("elevation-profile").assertExists()
+        composeRule.onNodeWithText("STOP").assertExists()
     }
 
     @Test

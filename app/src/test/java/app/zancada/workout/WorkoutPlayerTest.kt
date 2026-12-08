@@ -95,6 +95,59 @@ class WorkoutPlayerTest {
     }
 
     @Test
+    fun `a chosen speed is sent as is and carries into the next segment`() = runTest {
+        val (treadmill, player) = player(twoSegments)
+        player.begin()
+        advanceTimeBy(3_050)
+        player.setKmh(5f)
+
+        assertEquals(5f, treadmill.state.value.kmh)
+        advanceTimeBy(7_000)
+        assertEquals(7f, treadmill.state.value.kmh)
+    }
+
+    @Test
+    fun `a chosen incline is sent as is and carries into the next segment`() = runTest {
+        val (treadmill, player) = playerOn(SimulatedTreadmill(backgroundScope, realistic = false), twoSegments)
+        player.begin()
+        advanceTimeBy(3_050)
+        player.setIncline(3f)
+        runCurrent()
+
+        assertEquals(3f, treadmill.state.value.incline)
+        advanceTimeBy(7_000)
+        assertEquals(5f, treadmill.state.value.incline)
+    }
+
+    @Test
+    fun `the chosen settings show at once, before the belt gets there`() = runTest {
+        val (_, player) = player(null)
+        player.begin()
+        advanceTimeBy(400)
+        assertEquals(3f, player.state.value.kmhTarget)
+        assertEquals(0f, player.state.value.inclineTarget)
+
+        player.setKmh(6f)
+        player.setIncline(7f)
+
+        assertEquals(6f, player.state.value.kmhTarget)
+        assertEquals(7f, player.state.value.inclineTarget)
+    }
+
+    @Test
+    fun `a chosen speed past the cap is held to it`() = runTest {
+        val (treadmill, player) = player(null, guest = true)
+        player.begin()
+        advanceTimeBy(400)
+        player.setKmh(14f)
+        advanceTimeBy(400)
+
+        assertEquals(10f, treadmill.state.value.kmh)
+        assertEquals(10f, player.state.value.kmhTarget)
+        assertEquals(10f, player.caps.maxKmh)
+    }
+
+    @Test
     fun `a guest is held to the guest cap`() = runTest {
         val (treadmill, player) = player(listOf(Segment(60, 12f, 0f)), guest = true)
         player.begin()
