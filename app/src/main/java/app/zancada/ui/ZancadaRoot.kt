@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -25,6 +26,8 @@ import app.zancada.apps.LaunchableApp
 import app.zancada.apps.allApps
 import app.zancada.apps.featuredApps
 import app.zancada.data.SampleRow
+import app.zancada.programs.WalkVideos
+import app.zancada.treadmill.Phase
 import app.zancada.ui.apps.AllApps
 import app.zancada.ui.history.HistoryScreen
 import app.zancada.ui.home.ProfileHome
@@ -33,6 +36,8 @@ import app.zancada.ui.profile.ProfileEditor
 import app.zancada.ui.results.ResultsScreen
 import app.zancada.ui.theme.Palette
 import app.zancada.ui.workout.MonitorPicker
+import app.zancada.ui.workout.ProgramVideo
+import app.zancada.ui.workout.rememberWalkPlayer
 import app.zancada.ui.workout.rememberBluetoothAccess
 import app.zancada.ui.workout.WorkoutScreen
 import kotlinx.coroutines.Dispatchers
@@ -126,6 +131,15 @@ fun ZancadaRoot(viewModel: ZancadaViewModel) {
                 val bpm by viewModel.heartRate.bpm.collectAsStateWithLifecycle()
                 val monitor by viewModel.heartRate.status.collectAsStateWithLifecycle()
                 var picking by remember { mutableStateOf(false) }
+                // A walk YouTube refuses, or no connection, leaves the route in its place for the rest of the workout.
+                var walkGone by remember(workout) { mutableStateOf(false) }
+                val walkPlayer = rememberWalkPlayer(
+                    workout.program?.let { WalkVideos.idFor(it.id) }?.takeUnless { walkGone },
+                    onUnavailable = { walkGone = true },
+                )
+                val walking = state.pause == null && state.treadmill.phase == Phase.RUNNING && WalkVideos.moving(state.treadmill.kmh)
+                val walkRate = WalkVideos.rate(state.treadmill.kmh)
+                LaunchedEffect(walkPlayer, walking, walkRate) { walkPlayer?.want(walking, walkRate) }
                 // Out here, the answer to the permission still lands after the pause has closed the picker.
                 val bluetooth = rememberBluetoothAccess()
                 WorkoutScreen(
@@ -144,6 +158,7 @@ fun ZancadaRoot(viewModel: ZancadaViewModel) {
                     bpm = bpm,
                     monitor = monitor,
                     onPulse = { picking = true },
+                    video = walkPlayer?.let { player -> { ProgramVideo(player, Modifier.fillMaxSize()) } },
                     monitorPicker = if (picking) {
                         {
                             MonitorPicker(
